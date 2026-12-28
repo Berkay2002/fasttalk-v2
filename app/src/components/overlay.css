@@ -1,0 +1,213 @@
+/* Menus */
+.menu,
+.tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  color: var(--text);
+  background: var(--popover);
+}
+.menu {
+  width: max-content;
+  min-width: 200px;
+  max-width: min(340px, 92vw);
+  padding: 5px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+  outline: none;
+}
+.menu:popover-open {
+  transition:
+    opacity 130ms var(--ease-out),
+    transform 130ms var(--ease-out);
+}
+@starting-style {
+  .menu:popover-open {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.menu > button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 9px;
+  gap: 9px;
+  justify-content: flex-start;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 9px;
+}
+.menu > button:active:enabled {
+  transform: none;
+}
+.menu > button:is(:focus, :hover):not([aria-disabled="true"]) {
+  background: var(--press);
+  outline: none;
+}
+.menu > button[aria-disabled="true"] {
+  color: var(--faint);
+}
+.menu > button.danger {
+  color: var(--bad);
+}
+.menu > button > svg:first-child {
+  color: var(--dim);
+}
+.menu > button.danger > svg:first-child {
+  color: inherit;
+}
+.menu > button > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu em {
+  display: block;
+  font-style: normal;
+  font-size: 0.893rem;
+  line-height: 1.4;
+  color: var(--faint);
+  white-space: normal;
+}
+.menu .none {
+  visibility: hidden;
+}
+.menu hr {
+  margin: 5px 9px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.menu > small {
+  display: block;
+  padding: 6px 9px 3px;
+  color: var(--faint);
+}
+:is(.menu, .tip) kbd {
+  margin: 0 0 0 14px;
+  color: var(--faint);
+  font-size: 0.893rem;
+}
+
+/* Tips */
+.tip {
+  width: max-content;
+  max-width: 320px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  font-size: 0.893rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.tip kbd {
+  margin-left: 9px;
+}
+
+/* Short messages */
+.toasts {
+  position: fixed;
+  z-index: 30;
+  top: calc(var(--bar) + 8px);
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.toasts > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: min(480px, 90vw);
+  padding: 4px 6px 4px 15px;
+  border-radius: 18px;
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+.toasts > div > span:last-child {
+  padding-right: 9px;
+}
+.toasts button {
+  height: 26px;
+  border-radius: 13px;
+  color: var(--text);
+}
+@starting-style {
+  .toasts > div {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+/* One question */
+.ask {
+  width: min(400px, 92vw);
+}
+.ask form {
+  padding: 20px;
+  display: grid;
+  gap: 8px;
+}
+.ask h2 {
+  font-size: 1.143rem;
+  font-weight: 550;
+}
+.ask p {
+  color: var(--dim);
+}
+.ask input {
+  margin-top: 4px;
+  width: 100%;
+}
+.ask footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+button.remove {
+  background: var(--bad-fill);
+  border-color: transparent;
+  color: var(--bad);
+}
+
+/* The edge you drag to resize a panel */
+.resizer {
+  position: absolute;
+  z-index: 6;
+  inset: 0 auto 0 -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar > .resizer {
+  inset: 0 -4px 0 auto;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  width: 2px;
+  background: var(--line-strong);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.resizer:is(:hover, :focus-visible, :active)::after {
+  opacity: 1;
+}
+.resizer:focus-visible {
+  outline: none;
+}

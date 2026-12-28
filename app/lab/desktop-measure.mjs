@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { said } from "./turn.mjs";
 
 // Use FastTalk's local workers without playing audio or recording a person's voice.
 async function speech(input) {
@@ -145,7 +146,7 @@ export async function desktopMeasurement(page, sample, ask, pid) {
       const next = messages.nth(await messages.count());
       await ask(transcript);
       await next.waitFor({ timeout: 45000 });
-      const answer = await next.evaluate((n) => n.firstChild.textContent);
+      const answer = await next.evaluate(said);
       const responseMs = Math.round(performance.now() - committed);
       const { onset } = await speech(answer.slice(0, 320));
       const passed = new RegExp("\\b" + expected + "\\b", "i").test(answer);

@@ -1,5 +1,6 @@
 import type { Workspace } from "./capabilities.ts";
 import type { Checklist } from "./checklist.ts";
+import type { Chat } from "./chats.ts";
 export type Mode = "open" | "wake" | "push";
 export type Entry = {
   id: string;
@@ -50,6 +51,8 @@ export type Book = {
   mode: Mode;
   assist: boolean;
   entries: Entry[];
+  chats: Chat[];
+  keepChats: boolean; // Off: chats live until the app closes.
 };
 export function emptyBook(): Book {
   return {
@@ -71,6 +74,8 @@ export function emptyBook(): Book {
     mode: "open",
     assist: false,
     entries: [],
+    chats: [],
+    keepChats: false,
   };
 }
 export function parseBook(data: string | null): Book {
@@ -99,6 +104,45 @@ export function changeProject(book: Book, name: string): Book {
     ...book,
     project: existing ?? requested,
     projects: existing ? book.projects : [...book.projects, requested],
+  };
+}
+// Projects are kept by name, so a new name has to reach everything in them.
+export function renameProject(book: Book, from: string, to: string): Book {
+  const name = to.trim().slice(0, 48);
+  const taken = book.projects.some(
+    (p) => p !== from && p.toLowerCase() === name.toLowerCase(),
+  );
+  if (!name || taken || !book.projects.includes(from)) return book;
+  return eachProject(book, (p) => (p === from ? name : p));
+}
+export function removeProject(book: Book, name: string): Book {
+  if (!book.projects.includes(name) || book.projects.length < 2) return book;
+  const next = eachProject(book, (p) => (p === name ? null : p));
+  return book.project === name ? { ...next, project: next.projects[0] } : next;
+}
+function eachProject(book: Book, to: (name: string) => string | null): Book {
+  const rows = <T extends { project: string }>(list: T[]): T[] =>
+    list.flatMap((row) => {
+      const project = to(row.project);
+      return project === null ? [] : [{ ...row, project }];
+    });
+  return {
+    ...book,
+    project: to(book.project) ?? book.project,
+    projects: book.projects.flatMap((p) => to(p) ?? []),
+    workspaces: rows(book.workspaces),
+    executors: rows(book.executors),
+    embeddings: rows(book.embeddings),
+    feedback: rows(book.feedback),
+    taskRules: rows(book.taskRules),
+    checklists: rows(book.checklists),
+    banks: rows(book.banks),
+    entries: rows(book.entries),
+    chats: rows(book.chats).map((c) =>
+      c.workspace
+        ? { ...c, workspace: { ...c.workspace, project: c.project } }
+        : c,
+    ),
   };
 }
 export const terms = (s: string) =>

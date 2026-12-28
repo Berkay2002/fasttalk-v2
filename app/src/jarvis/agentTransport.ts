@@ -2,6 +2,7 @@ import type { AgentTurn } from "./evidence.ts";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
 import { connectAgent } from "./agent.ts";
+import type { Work } from "./work.ts";
 import type {
   Approval,
   Workspace,
@@ -16,6 +17,7 @@ export function openAgent(
   progress: (text: string) => void,
   publish: (controls: Controls) => void,
   notice: (message: string) => void,
+  report?: (work: Work) => void,
 ): AgentSession {
   const id = crypto.randomUUID();
   const output = new Channel<ArrayBuffer>();
@@ -51,6 +53,7 @@ export function openAgent(
     progress,
     publish,
     notice,
+    report,
   );
   const started = invoke("desktop_agent_open", {
     id,

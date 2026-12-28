@@ -1,52 +1,66 @@
 import { useEffect, useRef } from "react";
 
-// Latitude rings on a gently distorted sphere. The back hemisphere is dimmer.
-export function Orb({ active }: { active: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+export type OrbState = "idle" | "listening" | "thinking" | "speaking";
+
+// Centre and half-height of the eight bars in assets/fasttalk-mark.png.
+const bars = [
+  [54, 21],
+  [108, 47],
+  [166, 86],
+  [225, 143],
+  [286, 143],
+  [345, 86],
+  [404, 47],
+  [457, 21],
+];
+const stretch: Record<OrbState, (i: number, t: number) => number> = {
+  idle: () => 1,
+  listening: (i, t) =>
+    0.5 + 0.22 * Math.sin(t * 3.1 + i) + 0.14 * Math.sin(t * 5.3 - i * 1.7),
+  thinking: (i, t) => 0.3 + 0.75 * Math.max(0, Math.cos(t * 4.6 - i * 0.75)),
+  speaking: (i, t) =>
+    0.35 + 0.75 * Math.abs(Math.sin(t * 6.2 + i * 1.3) * Math.cos(t * 2.1 + i)),
+};
+
+export function Orb({ state }: { state: OrbState }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const heights = useRef(bars.map(([, h]) => h));
   useEffect(() => {
-    const canvas = ref.current!,
-      ctx = canvas.getContext("2d")!;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dpr = Math.min(devicePixelRatio, 2);
-    canvas.width = 320 * dpr;
-    canvas.height = 220 * dpr;
-    ctx.scale(dpr, dpr);
-    let frame = 0,
-      prev = -100;
-    const render = (now: number) => {
-      if (!reduced) frame = requestAnimationFrame(render);
-      if (now - prev < 1000 / (active ? 36 : 14)) return;
-      prev = now;
-      const t = now * (active ? 0.002 : 0.00045);
-      ctx.clearRect(0, 0, 320, 220);
-      ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 78; i++) {
-        const lat = Math.PI * (i / 77 - 0.5),
-          r = Math.cos(lat),
-          h = Math.sin(lat);
-        const n = Math.floor(160 * r) + 4;
-        for (let j = 0; j < n; j++) {
-          const a = (Math.PI * 2 * j) / n + t * 0.33;
-          const x = r * Math.cos(a),
-            z = r * Math.sin(a);
-          const wave =
-            Math.sin(4 * x + 2 * z + t) * Math.cos(3 * h - t) +
-            0.42 * Math.cos(8 * z + t);
-          const radius = 77 + wave * (active ? 12 : 5);
-          const y = h * radius + x * 17 + 10 * z + wave * 8;
-          const rim = Math.max(0, 1 - Math.abs(z));
-          ctx.fillStyle = y > 20 ? "#a495ff" : x < 0.1 ? "#67caff" : "#758bff";
-          ctx.globalAlpha = Math.min(
-            1,
-            (z < 0 ? 0.12 : 0.56) + 0.37 * rim + 0.1 * wave,
-          );
-          const size = 0.68 + 0.62 * rim + 0.36 * Math.sin(a * 3 + lat * 8 + t);
-          ctx.fillRect(160 + x * radius, 110 + y, size, size);
-        }
-      }
+    if (document.documentElement.hasAttribute("data-calm")) return;
+    let frame = 0;
+    const draw = (now: number) => {
+      let moving = state !== "idle";
+      bars.forEach(([, full], i) => {
+        const goal = Math.max(21, full * stretch[state](i, now / 1000));
+        const gap = goal - heights.current[i];
+        if (Math.abs(gap) > 0.5) moving = true;
+        const h = (heights.current[i] += gap * 0.2);
+        const bar = ref.current?.children[i];
+        bar?.setAttribute("y", String(256 - h));
+        bar?.setAttribute("height", String(h * 2));
+      });
+      if (moving) frame = requestAnimationFrame(draw);
     };
-    render(0);
+    frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [active]);
-  return <canvas aria-hidden ref={ref} className="orb" />;
+  }, [state]);
+  return (
+    <svg
+      aria-hidden
+      ref={ref}
+      viewBox="32 112 446 288"
+      className={"mark" + (state === "idle" ? "" : " on")}
+    >
+      {bars.map(([x, h]) => (
+        <rect
+          key={x}
+          x={x - 22}
+          y={256 - h}
+          width={44}
+          height={h * 2}
+          rx={22}
+        />
+      ))}
+    </svg>
+  );
 }

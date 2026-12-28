@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { display } from "./agent-window.mjs";
 import assert from "node:assert/strict";
+import { said } from "./turn.mjs";
 
 export async function screenSession({
   page,
@@ -68,7 +69,7 @@ export async function screenSession({
       });
       return;
     }
-    const answer = await entry.evaluate((el) => el.firstChild.textContent);
+    const answer = await entry.evaluate(said);
     const source = await entry.locator("small").first().innerText();
     const route = source.includes("image + text")
       ? "image"
@@ -221,7 +222,7 @@ export async function screenSession({
     const start = Date.now();
     await ask(question);
     await entry.waitFor();
-    const answer = await entry.evaluate((el) => el.firstChild.textContent);
+    const answer = await entry.evaluate(said);
     const excerpts = await entry
       .locator("details.prior-evidence section")
       .allTextContents();

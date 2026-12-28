@@ -9,6 +9,7 @@ import {
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 
+import { fold, noWork, type Work } from "./work.ts";
 import {
   screenInput,
   type Controls,
@@ -60,6 +61,8 @@ export function connectAgent(
   progress: (text: string) => void,
   publish: (controls: Controls) => void = () => {},
   notice?: (message: string) => void,
+  // For the screen while it works. Attribution below never uses these texts.
+  report: (work: Work) => void = () => {},
 ) {
   let features: Controls = {
     image: false,
@@ -71,6 +74,7 @@ export function connectAgent(
     features = { ...features, ...patch };
     if (!closed) publish(features);
   }
+  let work = noWork;
   let sessionId = "",
     text = "",
     failedTool = false,
@@ -108,7 +112,11 @@ export function connectAgent(
             description: c.description,
           })),
         });
+      if (u.sessionUpdate === "usage_update")
+        return update({ usage: { used: u.used, size: u.size } });
       if (cancelled || !busy) return;
+      const next = fold(work, u as Parameters<typeof fold>[1]);
+      if (next !== work) report((work = next));
       if (
         u.sessionUpdate === "agent_message_chunk" &&
         u.content.type === "text"
@@ -207,6 +215,8 @@ export function connectAgent(
       ...features,
       image: hello.agentCapabilities?.promptCapabilities?.image === true,
       loadSession: hello.agentCapabilities?.loadSession === true,
+      files:
+        hello.agentCapabilities?.promptCapabilities?.embeddedContext === true,
     };
     canList = !!hello.agentCapabilities?.sessionCapabilities?.list;
     initialized = true;
@@ -298,6 +308,7 @@ export function connectAgent(
       busy = true;
       failedTool = false;
       calls.clear();
+      work = { ...noWork, plan: work.plan };
       cancelled = false;
       text = "";
       try {
@@ -326,6 +337,26 @@ export function connectAgent(
               data: evidence.jpeg,
             });
         }
+        for (const f of turn.files ?? []) {
+          if (f.kind === "image") {
+            if (!features.image)
+              throw Error("This agent can’t look at pictures.");
+            prompt.push({ type: "image", mimeType: f.mime, data: f.data });
+          } else if (features.files)
+            prompt.push({
+              type: "resource",
+              resource: {
+                uri: "attachment:///" + encodeURIComponent(f.name),
+                mimeType: f.mime,
+                text: f.data,
+              },
+            });
+          else
+            prompt.push({
+              type: "text",
+              text: "Attached file " + JSON.stringify(f.name) + ":\n" + f.data,
+            });
+        }
         prompt.push({ type: "text", text: question });
         const result = await remote.request("session/prompt", {
           sessionId,
@@ -337,6 +368,7 @@ export function connectAgent(
           text: text.trim() || "The agent finished without a text reply.",
           failedTool,
           toolReport: summarizeTools(calls),
+          steps: work.steps,
           input,
         };
       } finally {

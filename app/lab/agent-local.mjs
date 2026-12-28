@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Readable, Writable } from "node:stream";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
 import { connectAgent } from "../src/jarvis/agent.ts";
+import { said } from "./turn.mjs";
 
 const backend = process.argv[2] ?? "hermes";
 assert(["claude", "codex", "hermes"].includes(backend));
@@ -24,6 +25,7 @@ const modes = {
 async function developmentMode(page, button, id, task = false) {
   if (permissions) return;
   await button(task ? "Task controls" : "Agent controls").click();
+  if (!task) await page.getByRole("menuitem", { name: "All settings" }).click();
   const panel = page.locator("dialog.agent-settings[open]");
   const options = modes[id];
   const control = panel
@@ -334,10 +336,10 @@ try {
         }
         async function verifyMessage(selector, pattern, label) {
           await selector.waitFor({ timeout: 40000 });
-          const text = await selector.evaluate(
-            (el) => el.firstChild.textContent,
-          );
-          const source = await selector.locator("small").first().innerText();
+          const text = await selector.evaluate(said);
+          const source = (
+            await selector.locator("small").allTextContents()
+          ).join(" ");
           const pass =
             pattern.test(text) &&
             !text.includes("A tool call failed") &&
@@ -364,6 +366,7 @@ try {
           "Hermes project answer in background",
         );
         await button("Agent controls").click();
+        await page.getByRole("menuitem", { name: "All settings" }).click();
         await page.locator(".agent-settings select").first().waitFor();
         console.log(
           "Hermes session settings",
@@ -440,9 +443,7 @@ try {
                   await row.waitFor({ timeout: 5000 }).catch(() => {});
                 }
                 if (!(await row.isVisible())) return false;
-                const text = await row.evaluate(
-                  (el) => el.firstChild.textContent,
-                );
+                const text = await row.evaluate(said);
                 const source = await row.locator("small").first().innerText();
                 console.log(name, "file reply", text.slice(-180), source);
                 return (
@@ -631,7 +632,7 @@ async function realThread({ page, ask, button, check }) {
     await ask(prompt);
     const answer = messages.nth(n);
     await answer.waitFor();
-    const body = await answer.evaluate((el) => el.firstChild.textContent);
+    const body = await answer.evaluate(said);
     const source = await answer.locator("small").first().innerText();
     console.log(provider, body.slice(-125), source);
     outcomes.push(expected.test(body) && source.includes(provider));

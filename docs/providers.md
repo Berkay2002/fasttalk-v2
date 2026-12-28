@@ -1,6 +1,6 @@
 # Providers and add-ons
 
-Open **Settings and memory** from the full desktop window. FastTalk's built-in vision, voice and notebook run independently. No HQ checkout, plugin host, remote account or vector database is required. These settings apply to the Windows companion. The controlled workflow lab has its own ledger and the original conversation profile is separate.
+Open **Settings → Models**. FastTalk's built-in vision, voice and notebook run independently. No HQ checkout, plugin host, remote account or vector database is required. These settings apply to the Windows companion. The controlled workflow lab has its own ledger and the original conversation profile is separate.
 
 For project tools and agent-managed memory, see [conversation agents](agents.md). The screen model below is configured separately. These routes apply when **Screen questions** uses the separate provider. Sending screen text or images to an agent instead uses that agent’s session, credentials and tools. The provider test and per-request API dialog below apply only to the separate provider.
 
@@ -30,7 +30,7 @@ Before an API or Codex request, FastTalk asks for permission to send that questi
 
 **FastTalk · Potion 8M** uses [MinishLab’s static embedding weights](https://huggingface.co/minishlab/potion-base-8M) and a local English word-piece encoder. It combines cosine similarity with exact matches, recency and source type. The current model table stays in memory after first use. Vectors are computed on demand and never saved. Search respects project boundaries and excludes superseded notes unless you ask for history. Similarity indicates related text and can give false matches.
 
-The optional embedding adapters are separate from the vision provider. Select **Memory search** and enter an installed embedding model ID. **Test embedding model** uses only sample text.
+The optional embedding adapters are separate from the vision provider. Under **Memory search in FastTalk**, choose a service and enter an installed embedding model ID. **Test embedding model** uses only sample text.
 
 - [Ollama](https://docs.ollama.com/api/embed) uses `127.0.0.1:11434/api/embed`. FastTalk checks the model's local embedding capability first.
 - [LM Studio](https://lmstudio.ai/docs/developer/openai-compat/embeddings) uses `127.0.0.1:1234/v1/embeddings` with an OpenAI-compatible response. Enable its local server without authentication only on a trusted device.

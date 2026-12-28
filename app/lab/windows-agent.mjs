@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { desktopAgent, display } from "./agent-window.mjs";
+import { said } from "./turn.mjs";
 const dir = await mkdtemp(resolve("../.cache/agent-check-"));
 const adapter = resolve(
   dir,
@@ -46,6 +47,7 @@ await desktopAgent(
       await button("Close settings").click();
       await button("Talk to Claude Code").click();
       await button("Agent controls").click();
+      await page.getByRole("menuitem", { name: "All settings" }).click();
       await page.getByLabel("Session model").selectOption("deep");
       await page.getByLabel("Filter commands").fill("usage");
       await page.getByText("/usage", { exact: true }).click();
@@ -220,7 +222,7 @@ await desktopAgent(
       await page
         .locator(".turn.Jarvis small")
         .filter({ hasText: "Agent reported tool failed" })
-        .waitFor();
+        .waitFor({ state: "attached" });
       console.log(
         "Background reply, independent local recall, cancel and return passed",
       );
@@ -336,7 +338,7 @@ await desktopAgent(
         const entry = prior.nth(await prior.count());
         await ask(q);
         await entry.waitFor({ timeout: 50000 });
-        const text = await entry.evaluate((el) => el.firstChild.textContent);
+        const text = await entry.evaluate(said);
         console.log("Earlier order", text);
         assert.match(text, /\b42\b/);
         assert.match(await entry.locator("details").textContent(), /42 trees/i);

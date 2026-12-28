@@ -1,0 +1,395 @@
+// Photographs every state of the desktop UI against the mock backend and fails
+// on console errors, sideways scrolling or text that is cut off without a sign.
+// node lab/ui.mjs [chromium|webkit] [dark|light] [windows|macos|linux]
+import { createServer } from "vite";
+import * as playwright from "playwright";
+import { mkdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+
+const [browserName = "chromium", scheme = "dark", os = "linux"] =
+  process.argv.slice(2);
+const agents = {
+  windows: "Windows NT 10.0; Win64; x64",
+  macos: "Macintosh; Intel Mac OS X 10_15_7",
+  linux: "X11; Linux x86_64",
+};
+const out = "../.cache/ui/" + [browserName, scheme, os].join("-") + "/";
+await mkdir(out, { recursive: true });
+const server = await createServer({
+  logLevel: "error",
+  server: { host: "127.0.0.1", port: 0, strictPort: false },
+});
+await server.listen();
+const mod = os === "macos" ? "Meta" : "Control";
+const base = server.resolvedUrls.local[0];
+const browser = await playwright[browserName].launch();
+const problems = [];
+const only = process.env.ONLY;
+
+const scenes = [];
+const scene = (...args) => void scenes.push(args);
+async function photograph(
+  name,
+  { width = 1280, height = 820, query = "" },
+  act,
+) {
+  if (only && !name.includes(only)) return;
+  const context = await browser.newContext({
+    viewport: { width, height },
+    colorScheme: scheme,
+    deviceScaleFactor: 2,
+    userAgent: "Mozilla/5.0 (" + agents[os] + ") AppleWebKit/537.36",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(name + ": " + m.text());
+  });
+  page.on("pageerror", (e) => problems.push(name + ": " + e.message));
+  try {
+    await page.goto(base + "?mock=desktop" + query);
+    await page.locator(".composer").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await act({
+      page,
+      button: (label) => page.getByRole("button", { name: label, exact: true }),
+      async shot(suffix = "") {
+        await page.waitForTimeout(350);
+        await page.screenshot({ path: out + name + suffix + ".png" });
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll("body, body *")]
+            .filter((el) => {
+              const css = getComputedStyle(el);
+              const box = el.getBoundingClientRect();
+              if (!box.width || css.visibility === "hidden") return false;
+              if (el.matches("pre *, .lines, .lines *")) return false; // scrolls inside its box
+              const spills =
+                el.scrollWidth > el.clientWidth + 1 &&
+                css.display !== "inline" &&
+                css.textOverflow !== "ellipsis" &&
+                !el.matches(
+                  "input, textarea, select, option, pre, svg, svg *",
+                ) &&
+                css.overflowX !== "visible";
+              // A row that is too long pushes its last buttons out of the window.
+              const bar = el.closest(".bar")?.getBoundingClientRect();
+              if (bar && box.right > bar.right + 1) return true;
+              return spills || box.right > innerWidth + 1 || box.left < -1;
+            })
+            .map(
+              (el) => el.tagName + "." + (el.className.baseVal ?? el.className),
+            ),
+        );
+        if (wide.length)
+          problems.push(name + suffix + " overflows: " + [...new Set(wide)]);
+      },
+    });
+  } catch (e) {
+    problems.push(name + ": " + e.message.split("\n").slice(0, 4).join(" "));
+    await page.screenshot({ path: out + name + "-failed.png" });
+  }
+  await context.close();
+}
+
+async function watch({ page, button }) {
+  await page.getByLabel("Capture source").selectOption("1");
+  await button("Start watching").click();
+  await page.locator(".photo img").waitFor();
+}
+const ask = async (page, text) => {
+  await page.getByLabel("Ask Jarvis").fill(text);
+  await page.getByLabel("Ask Jarvis").press("Enter");
+};
+
+scene("start", {}, ({ shot }) => shot());
+scene("start-agent", { query: "&agent=claude" }, ({ shot }) => shot());
+scene("start-group", {}, async ({ page, shot }) => {
+  await page.getByLabel("Capture source").selectOption("group");
+  await page.locator(".window-set input").first().check();
+  await shot();
+});
+scene("chat", {}, async ({ page, shot }) => {
+  // Typed before a conversation exists: it starts one and is answered in it.
+  await ask(page, "What is left before the release?");
+  await page.locator(".turn.Jarvis").waitFor();
+  await ask(page, "My goal is to finish the release notes");
+  await page.locator(".goal").waitFor();
+  await shot();
+});
+scene("watch", {}, async (s) => {
+  await watch(s);
+  await ask(s.page, "What is on my screen?");
+  await s.shot("-thinking");
+  await s.page.locator(".turn.Jarvis").waitFor();
+  await ask(s.page, "Find tag and publish");
+  await s.button("Confirm").waitFor();
+  await s.page.locator(".photo i").waitFor();
+  await s.shot();
+  await s.button("Read text").click();
+  await s.shot("-text");
+  await s.button("Checklist").click();
+  await s.shot("-checklists");
+  await s.page.locator(".saved-lists button").first().click();
+  await s.button("Start checklist").click();
+  await s.button("Checklist").click();
+  await s.shot("-checklist");
+});
+scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
+  await ask(page, "What is left?");
+  await page.getByText("Two steps are left").waitFor();
+  await shot();
+  await ask(page, "Update the changelog");
+  await page.locator(".offer").waitFor();
+  await shot("-permission");
+  assert.equal(await page.locator(".offer .primary").count(), 1);
+  await page.locator(".offer button").first().click();
+  await button("Agent controls").click();
+  await page.getByRole("menuitemradio", { name: "Opus" }).waitFor();
+  await shot("-picker");
+  await page.getByRole("menuitem", { name: "All settings…" }).click();
+  await page.getByLabel("Model", { exact: true }).waitFor();
+  await shot("-controls");
+  await button("Close agent controls").click();
+  await button("Thread sessions").click();
+  await shot("-sessions");
+  await button("Close sessions").click();
+  await button("Agent controls").click();
+  await page.getByRole("menuitem", { name: "Add an agent…" }).click();
+  await shot("-new");
+});
+// What the pictures cannot show: a question asked before there is a view.
+scene("waiting", {}, async ({ page, button, shot }) => {
+  const field = page.getByLabel("Ask Jarvis");
+  const picker = page.locator(
+    "[aria-label='Capture source'], [aria-label='Resume source']",
+  );
+  await picker.selectOption("follow");
+  await ask(page, "What is on my screen?");
+  await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
+  assert.equal(await field.inputValue(), "");
+  await field.fill("Another thought");
+  await shot();
+  await page.locator(".turn.Jarvis").waitFor();
+  assert.equal(await page.locator(".turn.You").count(), 1);
+  assert.equal(await field.inputValue(), "Another thought");
+  await button("Stop").click();
+  await button("Stop").waitFor({ state: "detached" });
+  await page.waitForTimeout(300);
+  assert.equal(await picker.inputValue(), "");
+  // The microphone alone must not start watching the last window again.
+  await button("Start microphone").click();
+  await page.locator(".hearing").waitFor();
+  assert.equal(await page.locator(".photo img").count(), 0);
+  await button("Stop microphone").click();
+  await button("Stop").click();
+  await button("Stop").waitFor({ state: "detached" });
+  await page.waitForTimeout(300);
+  // The chat stays readable after Stop. Start a new one for the next part.
+  assert.equal(await page.locator(".turn.You").count(), 1);
+  await button("New chat").click();
+  await field.fill("");
+  await picker.selectOption("follow");
+  await ask(page, "What is this?");
+  await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
+  await button("Pause capture").click();
+  await button("Resume capture").waitFor();
+  assert.equal(await field.inputValue(), "What is this?");
+  assert.equal(await page.locator(".turn.You").count(), 0);
+});
+// A whole job: plan, steps, a waiting message, file changes, and the chat list.
+scene("work", { query: "&agent=claude" }, async ({ page, button, shot }) => {
+  const field = page.getByLabel("Ask Jarvis");
+  await ask(page, "Write a release script");
+  await page.locator(".plan .strip").click();
+  await page.getByText("Edit package.json").waitFor();
+  await shot("-plan");
+  await ask(page, "What is left?");
+  await field.fill("/re");
+  await page.getByRole("option", { name: "/review" }).waitFor();
+  await shot("-working");
+  await field.fill("");
+  await page.locator(".edits").waitFor();
+  assert.equal(await page.locator(".turn.You").count(), 2);
+  await page.getByText("Two steps are left").waitFor();
+  assert.equal(await page.locator(".queue").count(), 0);
+  await page.locator(".edits").click();
+  await page.locator(".worked summary").first().click();
+  await shot("-changes");
+  assert.equal(await page.locator(".changes .diff").count(), 2);
+  await button("Full view").click();
+  await shot("-full");
+  await button("Full view").click();
+  // Interrupting keeps what was done, and what was waiting.
+  await ask(page, "Improve the release script");
+  await page.getByText("Read package.json").first().waitFor();
+  await ask(page, "Then what is left?");
+  await field.press("Escape");
+  await page.getByText("You stopped it").waitFor();
+  assert.equal(await page.locator(".queue .strip").count(), 2);
+  await shot("-stopped");
+  await button("Continue").click();
+  await page.getByText("Two steps are left").nth(1).waitFor();
+});
+scene("chats", { query: "&agent=claude" }, async ({ page, button, shot }) => {
+  const rows = page.locator(".chat:not(.project) .item > span");
+  const count = await rows.count();
+  await ask(page, "What is left?");
+  await page.locator(".turn.Jarvis").waitFor();
+  assert.equal(await rows.count(), count + 1);
+  // Another chat and back: the messages are still there and go on.
+  await page.locator(".chat .item", { hasText: "changelog" }).click();
+  await page.getByText("Here is what I found").waitFor();
+  assert.equal(await page.locator(".turn.You").count(), 1);
+  await page.keyboard.press(mod + "+[");
+  await page.getByText("Two steps are left").waitFor();
+  await ask(page, "What is left now?");
+  await page.locator(".turn.Jarvis").nth(1).waitFor();
+  assert.equal(await rows.count(), count + 1);
+  await page.keyboard.press(mod + "+Alt+r");
+  await page.getByLabel("Rename chat").last().fill("Release");
+  await page.keyboard.press("Enter");
+  await rows.getByText("Release", { exact: true }).waitFor();
+  await page.keyboard.press(mod + "+f");
+  await page.getByLabel("Find in chat").last().fill("version");
+  await page.getByText("/ 2").waitFor();
+  await shot("-find");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(mod + "+k");
+  await shot("-menu");
+  await page.keyboard.type("changelog");
+  await page.getByRole("option").first().waitFor();
+  await shot("-search");
+  await page.keyboard.press("Enter");
+  await page.getByText("Here is what I found").waitFor();
+  await page
+    .locator(".chat .item", { hasText: "Release" })
+    .first()
+    .click({ button: "right" });
+  await shot("-context");
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await button("Undo").waitFor();
+  assert.equal(await rows.count(), count);
+  await button("Undo").click();
+  assert.equal(await rows.count(), count + 1);
+  await button("Back").hover();
+  await page.locator(".tip kbd").waitFor();
+  await shot("-tip");
+});
+scene("voice", {}, async ({ page, button, shot }) => {
+  await button("Start microphone").click();
+  await page.locator(".hearing").waitFor();
+  await shot();
+});
+scene(
+  "settings",
+  { query: "&agent=claude" },
+  async ({ page, button, shot }) => {
+    await button("Settings and memory").click();
+    await shot();
+    for (const name of [
+      "Appearance",
+      "Shortcuts",
+      "Voice",
+      "Agents",
+      "Models",
+      "Suggestions",
+      "Memory",
+      "Chats",
+      "This computer",
+    ]) {
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name, exact: true })
+        .click();
+      await shot("-" + name.toLowerCase().replaceAll(" ", "-"));
+    }
+  },
+);
+scene(
+  "worst",
+  { width: 1100, height: 760, query: "&worst&agent=claude" },
+  async (s) => {
+    await s.shot("-start");
+    await watch(s);
+    await ask(s.page, "My goal is to " + "finish everything ".repeat(6));
+    await ask(s.page, "What is on my screen? " + "W".repeat(200));
+    await s.page.locator(".turn.Jarvis pre").waitFor();
+    await s.button("Checklist").click();
+    await s.page.locator(".saved-lists button").first().click();
+    await s.button("Start checklist").click();
+    await s.button("Checklist").click();
+    await s.shot();
+    await s.button("Settings and memory").click();
+    await s.page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Memory", exact: true })
+      .click();
+    await s.shot("-memory");
+  },
+);
+scene("tasks", {}, async (s) => {
+  await watch(s);
+  await s.page.getByText("Likely task · ").click();
+  await s.shot();
+});
+scene("setup", {}, async ({ page, button, shot }) => {
+  await button("Workflow lab").click();
+  await button("Voice settings").click();
+  await shot("-dialog");
+  await button("Local setup").click();
+  await page.getByText("Model versions and licenses").waitFor();
+  await shot();
+  await button("Prepare FastTalk").click();
+  await button("Stop local services").waitFor();
+  await button("Start conversation").click();
+  await page.locator(".message-assistant").waitFor();
+  await shot("-ready");
+});
+scene("lab", {}, async ({ page, shot }) => {
+  await page.getByRole("button", { name: "Workflow lab" }).click();
+  await shot();
+  for (const label of ["Order number", "Recipient"])
+    await page.getByTitle("Enter " + label, { exact: true }).click();
+  await page.getByText("What’s left?").click();
+  await page.locator(".line.Jarvis").waitFor();
+  await shot("-asked");
+  await page.getByText("Session log").click();
+  await shot("-log");
+});
+for (const [name, size] of [
+  ["middle", { width: 1100, height: 760 }],
+  ["small", { width: 860, height: 620 }],
+])
+  scene(name, size, async (s) => {
+    await s.shot("-start");
+    await watch(s);
+    await ask(s.page, "What is on my screen?");
+    await s.page.locator(".turn.Jarvis").waitFor();
+    await s.shot();
+    if (name === "small") {
+      await s.button("Show sidebar").click();
+      await s.shot("-sidebar");
+    }
+  });
+scene("mini", {}, async (s) => {
+  await watch(s);
+  await ask(s.page, "What is on my screen?");
+  await s.page.locator(".turn.Jarvis").waitFor();
+  await s.button("Keep on top").click();
+  await s.page.setViewportSize({ width: 385, height: 540 });
+  await s.shot();
+  await s.page.setViewportSize({ width: 206, height: 180 });
+  await s.button("Floating orb").click({ force: true });
+  await s.shot("-orb");
+});
+
+// WebKit draws on the processor here, and leaves pages blank when many share it.
+await Promise.all(
+  Array.from({ length: browserName === "webkit" ? 4 : 12 }, async () => {
+    while (scenes.length) await photograph(...scenes.shift());
+  }),
+);
+await browser.close();
+await server.close();
+assert.deepEqual(problems, []);
+console.log("UI looks whole. Pictures are in " + out);

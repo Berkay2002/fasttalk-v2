@@ -9,12 +9,18 @@ import type {
   WorkerState,
   WorkerStatus,
 } from "./contracts";
-import fastTalkMark from "./assets/fasttalk-mark.png";
 import { AgentChatTranscript } from "./components/AgentChatTranscript";
-import { AgentWave } from "./components/AgentWave";
+import { ArrowLeft } from "lucide-react";
+import { Orb, type OrbState } from "./jarvis/Orb";
 import { modelVerificationView } from "./setupPresentation";
 import { useFastTalk, workerList, workersReady, type StartupActivity } from "./useFastTalk";
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
+import "./prefs";
+import "./theme.css";
 import "./App.css";
+import { WindowControls } from "./components/WindowControls";
+import { Overlay } from "./components/Overlay";
 import Workspace from "./jarvis/Workspace";
 import Desktop from "./jarvis/Desktop";
 import { fastTalkApi } from "./bridge";
@@ -29,6 +35,12 @@ const stateCopy: Record<ConversationState, { label: string; detail: string }> = 
   faulted: { label: "Needs attention", detail: "Open diagnostics for the failure details." },
 };
 
+const bars: Partial<Record<ConversationState, OrbState>> = {
+  listening: "listening",
+  thinking: "thinking",
+  speaking: "speaking",
+};
+
 const workerNames: Record<string, string> = {
   llm: "Language model",
   speech: "Speech engine",
@@ -37,22 +49,36 @@ const workerNames: Record<string, string> = {
 
 function App() {
   const [setup, setSetup] = useState(
-    import.meta.env.DEV && new URLSearchParams(location.search).has("mock"),
+    import.meta.env.DEV && new URLSearchParams(location.search).get("mock") === "",
   );
   const [live, setLive] = useState(desktop && !setup);
-  if (live) return <Desktop workflows={() => setLive(false)} />;
+  if (live)
+    return (
+      <>
+        <Desktop workflows={() => setLive(false)} />
+        <WindowControls />
+        <Overlay />
+      </>
+    );
   return (
     <>
-      {desktop && !setup && (
-        <button className="back-desktop" onClick={async () => {
-          await fastTalkApi.conversationStop();
-          await fastTalkApi.audioStop();
-          await fastTalkApi.runtimeStop();
-          setLive(true);
-        }}>← Desktop</button>
-      )}
+      <WindowControls />
+      <Overlay />
       <div hidden={setup}>
-        <Workspace hidden={setup} setup={() => setSetup(true)} />
+        <Workspace
+          hidden={setup}
+          setup={() => setSetup(true)}
+          back={
+            desktop
+              ? async () => {
+                  await fastTalkApi.conversationStop();
+                  await fastTalkApi.audioStop();
+                  await fastTalkApi.runtimeStop();
+                  setLive(true);
+                }
+              : undefined
+          }
+        />
       </div>
       {setup && <Conversation back={() => setSetup(false)} />}
     </>
@@ -107,19 +133,26 @@ function Conversation({ back }: { back: () => void }) {
 
   return (
     <main className="app-shell" data-conversation-state={snapshot.state} aria-busy={busy !== null || startupBusy}>
-      <header className="app-header">
-        <div className="brand-lockup">
-          <img className="brand-mark" src={fastTalkMark} alt="" />
-          <div>
-            <strong>FastTalk</strong>
-            <button className="button button-secondary" disabled={busy !== null || startupBusy}
-              onClick={async () => {
-                if (conversationActive && !(await stopConversation())) return;
-                back();
-              }}>Return to workspace</button>
-          </div>
-        </div>
-        <ReadinessLabel ready={ready} busy={busy ?? (startupBusy ? "Starting local services" : null)} />
+      <header className="bar" data-tauri-drag-region>
+        <button
+          className="quiet"
+          disabled={busy !== null || startupBusy}
+          onClick={async () => {
+            if (conversationActive && !(await stopConversation())) return;
+            back();
+          }}
+        >
+          <ArrowLeft />
+          Workflow lab
+        </button>
+        <small role="status" data-tauri-drag-region>
+          {busy ??
+            (startupBusy
+              ? "Starting local services"
+              : ready
+                ? "Ready"
+                : "Setup required")}
+        </small>
       </header>
 
       {error && (
@@ -132,7 +165,7 @@ function Conversation({ back }: { back: () => void }) {
       <div className="workspace-grid">
         <section className="conversation-pane" aria-labelledby="conversation-heading">
           <div className="conversation-state">
-            <AgentWave state={snapshot.state} voiceActive={audio?.speechActive ?? false} />
+            <Orb state={bars[snapshot.state] ?? "idle"} />
             <div>
               <h1 id="conversation-heading">{copy.label}</h1>
               <p>{snapshot.lastError ?? copy.detail}</p>
@@ -144,7 +177,7 @@ function Conversation({ back }: { back: () => void }) {
           <div className="conversation-controls" aria-label="Conversation controls">
             {!conversationActive ? (
               <button
-                className="button button-primary"
+                className="primary"
                 disabled={!ready || busy !== null}
                 onClick={() => void startConversation()}
               >
@@ -152,7 +185,7 @@ function Conversation({ back }: { back: () => void }) {
               </button>
             ) : (
               <button
-                className="button button-primary"
+                className="primary"
                 disabled={busy !== null}
                 onClick={() => void stopConversation()}
               >
@@ -160,7 +193,6 @@ function Conversation({ back }: { back: () => void }) {
               </button>
             )}
             <button
-              className="button button-secondary"
               disabled={audio === null || busy !== null}
               aria-pressed={audio?.muted ?? false}
               onClick={() => void toggleMute()}
@@ -168,7 +200,6 @@ function Conversation({ back }: { back: () => void }) {
               {audio?.muted ? "Unmute" : "Mute"}
             </button>
             <button
-              className="button button-secondary"
               disabled={!(["thinking", "speaking"] as ConversationState[]).includes(snapshot.state) || busy !== null}
               onClick={() => void interrupt()}
             >
@@ -215,7 +246,7 @@ function Conversation({ back }: { back: () => void }) {
             <WorkerRow name="CPU voice fallback" worker={runtime.kokoro} />
             <div className="worker-row">
               <span className={`semantic-state state-${audio?.active ? "ready" : "stopped"}`} />
-              <span>Windows audio</span>
+              <span>Audio</span>
               <small>{audio?.active ? "Ready" : "Stopped"}</small>
             </div>
           </div>
@@ -239,7 +270,7 @@ function Conversation({ back }: { back: () => void }) {
 
           {selectedAudioChanged && (
             <button
-              className="text-action"
+             
               disabled={conversationActive || busy !== null || startupBusy}
               onClick={() => void restartAudio()}
             >
@@ -249,7 +280,7 @@ function Conversation({ back }: { back: () => void }) {
 
           {!ready ? (
             <button
-              className="button button-setup"
+              className="primary"
               disabled={modelsLoading || busy !== null || startupBusy || inputDeviceId === null || outputDeviceId === null}
               onClick={() => void prepare()}
             >
@@ -257,7 +288,7 @@ function Conversation({ back }: { back: () => void }) {
             </button>
           ) : (
             <button
-              className="text-action stop-services"
+              className="stop-services"
               disabled={conversationActive || busy !== null}
               onClick={() => void stopServices()}
             >
@@ -309,23 +340,9 @@ function RuntimeProfileField({
 
 function LoadingScreen() {
   return (
-    <main className="loading-shell" aria-label="Loading FastTalk">
-      <div className="loading-brand" />
-      <div className="loading-grid">
-        <div className="loading-block loading-main" />
-        <div className="loading-block loading-side" />
-      </div>
+    <main className="loading" aria-label="Loading FastTalk">
+      <Orb state="thinking" />
     </main>
-  );
-}
-
-function ReadinessLabel({ ready, busy }: { ready: boolean; busy: string | null }) {
-  const label = busy ?? (ready ? "Ready for conversation" : "Setup required");
-  return (
-    <div className="readiness-label" role="status">
-      <span className={`semantic-state state-${ready ? "ready" : busy ? "starting" : "stopped"}`} />
-      {label}
-    </div>
   );
 }
 
@@ -390,9 +407,9 @@ function ModelSetup({
         </div>
       )}
       <div className="model-actions">
-        {!loading && !view.ready && <button className="text-action" disabled={busy} onClick={onInstall}>Download models</button>}
-        <button className="text-action" disabled={loading || busy} onClick={onImport}>Import offline pack</button>
-        <button className="text-action" disabled={loading || busy || !view.ready} onClick={onExport}>Export offline pack</button>
+        {!loading && !view.ready && <button disabled={busy} onClick={onInstall}>Download models</button>}
+        <button disabled={loading || busy} onClick={onImport}>Import offline pack</button>
+        <button disabled={loading || busy || !view.ready} onClick={onExport}>Export offline pack</button>
       </div>
       <details className="model-licenses">
         <summary>Model versions and licenses</summary>
@@ -483,7 +500,7 @@ function StartupProgress({
       <p>{elapsedSeconds >= 30 && startup.phase === "warming"
         ? "Still working. Large model weights can take time to load; FastTalk should remain responsive."
         : detail}</p>
-      <button className="text-action" disabled={startup.phase === "cancelling"} onClick={onCancel}>
+      <button disabled={startup.phase === "cancelling"} onClick={onCancel}>
         Cancel startup
       </button>
     </section>
@@ -566,7 +583,7 @@ function setupSummary(
   modelsLoading: boolean,
 ): string {
   if (modelsLoading) return "Verifying cached model files.";
-  if (modelReady && workersReady(runtime) && audioReady) return "Models and Windows audio are ready.";
+  if (modelReady && workersReady(runtime) && audioReady) return "Models and audio are ready.";
   if (!modelReady) return "Download or import the verified local model pack.";
   if (workerList(runtime).some((worker) => worker.state === "starting")) return "Loading local models into memory.";
   return "Choose audio devices, then start the local models.";

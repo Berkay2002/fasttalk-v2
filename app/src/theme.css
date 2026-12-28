@@ -1,0 +1,490 @@
+/* One rule for colour: everything is neutral, and green only ever means live
+   (FastTalk is hearing you, speaking, or looking at a window). */
+/* A theme is a background, a text colour and an accent. The rest follows, so
+   any of the three can be changed in Settings. */
+:root {
+  color-scheme: dark;
+  --bg: #181818;
+  --ink: #ededed;
+  --k: 1; /* Contrast */
+  --main: var(--bg);
+  --shell: color-mix(in srgb, var(--bg) 83%, #000);
+  --card: color-mix(in srgb, var(--bg) 95.2%, #fff);
+  --popover: color-mix(in srgb, var(--bg) 91.8%, #fff);
+  --raised: color-mix(in srgb, var(--bg) 89.6%, #fff);
+  --hover: color-mix(in srgb, var(--ink) calc(5.5% * var(--k)), transparent);
+  --press: color-mix(in srgb, var(--ink) calc(9.7% * var(--k)), transparent);
+  --line: color-mix(in srgb, var(--ink) calc(8.5% * var(--k)), transparent);
+  --line-strong: color-mix(
+    in srgb,
+    var(--ink) calc(15% * var(--k)),
+    transparent
+  );
+  --text: var(--ink);
+  --dim: color-mix(in srgb, var(--ink) calc(64% + 12% * var(--k)), var(--bg));
+  --faint: color-mix(in srgb, var(--ink) calc(40% + 17% * var(--k)), var(--bg));
+  --solid: #ffffff;
+  --on-solid: #0d0d0d;
+  --live: #40c977;
+  --live-fill: #40c9771f;
+  --warn: #ffa04b;
+  --warn-fill: #ffa04b1a;
+  --bad: #ff6764;
+  --bad-fill: #ff67641c;
+  --link: #6cb6ff;
+  --word: #c792ea; /* Code: keywords, text, numbers */
+  --string: #9ece8a;
+  --number: #f0a26b;
+  --shadow: 0 0 0 0.5px #ffffff2e, 0 8px 30px #0008;
+  --float: inset 0 0 1px #fff3;
+  --code-font: "JetBrains Mono Variable";
+  --mono: var(--code-font), "JetBrains Mono Variable", ui-monospace, monospace;
+  --ui-font: "Inter Variable";
+  --sans: var(--ui-font), system-ui, sans-serif;
+  --size: 14px;
+  --code-size: 12.5px;
+  --nav: 260px;
+  --side: 400px;
+  --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
+  --bar: 46px;
+  /* Room for the window buttons that share the first row with our own. */
+  --lead: 12px;
+  --trail: 12px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #1a1c1f;
+  --shell: color-mix(in srgb, var(--bg) 96.5%, var(--ink));
+  --card: color-mix(in srgb, var(--bg) 97.8%, var(--ink));
+  --popover: color-mix(in srgb, var(--bg) 40%, #fff);
+  --raised: color-mix(in srgb, var(--bg) 40%, #fff);
+  --dim: color-mix(in srgb, var(--ink) calc(56% + 14% * var(--k)), var(--bg));
+  --faint: color-mix(in srgb, var(--ink) calc(47% + 16% * var(--k)), var(--bg));
+  --solid: #0d0d0d;
+  --on-solid: #ffffff;
+  --live: #00803e;
+  --live-fill: #00a24014;
+  --warn: #b34a00;
+  --warn-fill: #b34a0012;
+  --bad: #c5221f;
+  --bad-fill: #c5221f12;
+  --link: #0a66c8;
+  --word: #8250df;
+  --string: #0a6b3d;
+  --number: #a5480a;
+  --shadow: 0 0 0 0.5px #1a1c1f2e, 0 8px 30px #0000001f;
+  --float: 0 0 0 0.5px #1a1c1f33, 0 3px 7.5px #0000000a, 0 0 20px #0000000d;
+}
+/* The system's own typeface where it has a good one. */
+:root[data-os="macos"] {
+  --ui-font: -apple-system;
+}
+:root[data-os="windows"] {
+  --ui-font: "Segoe UI Variable Text", "Segoe UI";
+}
+:root[data-os="macos"] {
+  --lead: 84px;
+}
+:root:is([data-os="windows"], [data-os="linux"]) {
+  --trail: 134px;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+html {
+  font-size: var(--size);
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--shell);
+  color: var(--text);
+  font: 430 1rem/1.5 var(--sans);
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+:is(h1, h2, h3, p, ol, ul, form, article) {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+small {
+  font-size: 0.893rem;
+  letter-spacing: 0;
+  color: var(--dim);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--dim);
+  outline-offset: 2px;
+}
+
+/* Buttons. Plain is the secondary look; .quiet has no surface until hover. */
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  font-size: 0.964rem;
+  font-weight: 430;
+  color: var(--text);
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  height: 30px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-width: 0;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    transform 140ms var(--ease-out);
+}
+button:active:enabled {
+  transform: scale(0.975);
+}
+button:disabled {
+  opacity: 0.42;
+}
+button.primary {
+  background: var(--solid);
+  color: var(--on-solid);
+  border-color: transparent;
+}
+button.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--dim);
+}
+button.danger {
+  color: var(--bad);
+}
+button.icon {
+  width: 30px;
+  padding: 0;
+}
+@media (hover: hover) {
+  button:hover:enabled {
+    background: var(--press);
+  }
+  button.primary:hover:enabled {
+    background: color-mix(in srgb, var(--solid) 86%, var(--main));
+  }
+  button.quiet:hover:enabled {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+svg.lucide {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke-width: 1.6;
+}
+
+/* Fields. */
+:is(input, textarea, select) {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 11px;
+}
+textarea {
+  height: auto;
+  padding: 9px 11px;
+  resize: vertical;
+}
+:is(input, textarea)::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+:is(input, textarea, select):focus-visible {
+  outline: none;
+  border-color: var(--dim);
+}
+:is(input, textarea, select):disabled {
+  opacity: 0.5;
+}
+input[readonly] {
+  color: var(--dim);
+}
+select {
+  appearance: none;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888b87' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+option {
+  background: var(--popover);
+  color: var(--text);
+}
+/* Chromium (Windows) can draw the open list in our own style. WebKit on macOS
+   and Linux keeps the system menu, which belongs there. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    overflow: clip;
+    overflow-clip-margin: content-box;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  ::picker(select) {
+    margin: 5px 0;
+    padding: 5px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--popover);
+    color: var(--text);
+    box-shadow: var(--shadow);
+    max-width: min(440px, 90vw);
+    max-height: 46vh;
+  }
+  option {
+    font-size: 0.964rem;
+    padding: 6px 10px;
+    border-radius: 9px;
+    gap: 8px;
+    background: none;
+  }
+  option:is(:hover, :focus-visible):enabled {
+    background: var(--press);
+    outline: none;
+  }
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+    content: "✓";
+  }
+}
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--raised) center / 11px no-repeat;
+  transition: background-color 120ms ease;
+}
+input[type="checkbox"]:checked {
+  background-color: var(--solid);
+  border-color: transparent;
+}
+input[type="checkbox"]:not(.switch):checked::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--on-solid);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.2 6.4 2.5 2.5 5.1-5.6'/%3E%3C/svg%3E")
+    center / 11px no-repeat;
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--dim);
+}
+input[type="checkbox"].switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  border-color: transparent;
+  background: var(--line-strong);
+}
+input[type="checkbox"].switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #0004;
+  transition: transform 160ms var(--ease-out);
+}
+input[type="checkbox"].switch:checked {
+  background: var(--solid);
+}
+input[type="checkbox"].switch:checked::after {
+  transform: translateX(14px);
+  background: var(--on-solid);
+}
+
+/* Dialogs. */
+dialog {
+  color: inherit;
+  background: var(--main);
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  width: min(520px, 92vw);
+  max-height: min(84dvh, 760px);
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+dialog::backdrop {
+  background: #0006;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+}
+[role="alert"] {
+  color: var(--bad);
+  font-size: 0.893rem;
+  overflow-wrap: anywhere;
+}
+
+/* Something FastTalk wants a yes or no to. */
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 9px 9px 9px 16px;
+  max-height: 26vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.offer > span {
+  flex: 1 1 240px;
+}
+.offer > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.offer b,
+.strip b {
+  font-weight: 550;
+}
+/* Words that move while someone is working on it. */
+.shimmer {
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--faint) 40%,
+      var(--text) 50%,
+      var(--faint) 60%
+    )
+    0 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+/* The mark: FastTalk's own bars, still when idle, moving when it is working. */
+.mark {
+  display: block;
+  height: 1em;
+  width: auto;
+  flex: none;
+  overflow: visible;
+}
+.mark rect {
+  fill: currentColor;
+}
+.mark rect:nth-child(n + 5) {
+  opacity: 0.55;
+}
+.mark.on {
+  color: var(--live);
+}
+
+/* Window buttons where the system does not draw its own over our title row. */
+.window-controls {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+.window-controls button {
+  width: 38px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  border-radius: 8px;
+}
+.window-controls svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+}
+.window-controls button.close:hover {
+  background: #d3402f;
+  color: #fff;
+}
+:root:has(.desk:is(.mini, .floating)) .window-controls {
+  display: none;
+}
+
+:root[data-calm] *,
+:root[data-calm] ::before,
+:root[data-calm] ::after {
+  transition-duration: 1ms !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+}
+:root[data-pointer] :is(button, select, summary, [role="menuitem"]):enabled,
+:root[data-pointer] summary {
+  cursor: pointer;
+}

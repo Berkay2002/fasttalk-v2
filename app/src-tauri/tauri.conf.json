@@ -15,8 +15,10 @@
       {
         "title": "FastTalk",
         "visible": false,
-        "width": 1100,
-        "height": 760,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "width": 1280,
+        "height": 820,
         "minWidth": 860,
         "minHeight": 620
       }

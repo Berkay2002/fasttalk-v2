@@ -65,6 +65,17 @@ export class Thread {
     });
     this.exchanges = this.exchanges.slice(-20);
   }
+  // An earlier chat goes on here. The agent gets it with the next question,
+  // unless it can reopen its own copy.
+  restore(turns: { question: string; answer: string }[], from: string) {
+    for (const { question, answer } of turns) {
+      this.record(question, answer);
+      const last = this.exchanges.at(-1);
+      if (last?.question === question.slice(0, 350))
+        Object.assign(last, { slot: 0, from });
+    }
+    if (this.active.workspace) this.active.pending = this.missed(this.active);
+  }
   missed(slot?: Slot): Exchange[] {
     const available = this.exchanges.filter(
       (e) => e.n > (slot?.seen ?? 0) && e.slot !== slot?.id,

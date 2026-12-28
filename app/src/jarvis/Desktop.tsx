@@ -3,8 +3,11 @@ import { ThreadPanel } from "./ThreadPanel";
 import { Permission, TaskBar, useExecutor } from "./Executor";
 import { AgentPanel } from "./AgentPanel";
 import {
+  agents,
   capabilities,
+  chooseWorkspace,
   delegatedRequest,
+  type AgentId,
   agentMessage,
   type Controls,
   type AgentSession,
@@ -22,8 +25,10 @@ import { intent, sessionContext } from "./harness.ts";
 import { ActivityTracker, activityLabel, dismiss, muted } from "./activity.ts";
 import { TaskPanel } from "./TaskPanel";
 import { search } from "./search.ts";
-import { History } from "lucide-react";
-import { ChecklistPanel, ProgressButton } from "./ChecklistPanel";
+import { ChecklistPanel } from "./ChecklistPanel";
+import { open } from "@tauri-apps/plugin-dialog";
+import { keys, useSupport } from "../platform";
+import { Sidebar } from "./Sidebar";
 import {
   begin,
   observeSteps,
@@ -35,49 +40,107 @@ import {
   nextStep,
   type Run,
 } from "./checklist.ts";
-import { BookOpen, EyeOff, Pause, Play } from "lucide-react";
-import { Notebook, useNotebook } from "./Notebook";
+import { Notebook, sections, useNotebook } from "./Notebook";
 import {
+  changeProject,
   command,
   description,
   contextFor,
   type HelpKind,
+  removeProject,
+  renameProject,
   retain,
   sensitive,
   type Tool,
 } from "./memory.ts";
-import { useEffect, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  asMarkdown,
+  change,
+  exchanges,
+  order,
+  searchChats,
+  titleOf,
+  type Chat,
+} from "./chats";
+import { Message, Answer, type Acts, type Turn } from "./Message";
+import { Composer, type Suggestion } from "./Composer";
+import { textFile, type Attachment } from "./attachments";
+import { CommandMenu, type Entry } from "./CommandMenu";
+import { ChangesPanel } from "./Changes";
+import { Find } from "./Find";
+import { Plan, Working } from "./Work";
+import { files as changedFiles, noWork, type Work } from "./work";
+import { Resizer } from "../components/Resizer";
+import {
+  askFor,
+  copy,
+  openMenu,
+  toast,
+  updateMenu,
+  type Item,
+} from "../components/Overlay";
+import { defaults, scheme, setPrefs, usePrefs } from "../prefs";
+import { keysOf, type Command } from "../shortcuts";
+import { useShortcuts } from "../useShortcuts";
+import "./chat.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  AppWindow,
-  Settings2,
-  Circle,
-  PanelBottomClose,
+  Archive,
+  ArrowDown,
   ArrowUp,
-  AudioLines,
   Bell,
+  Bookmark,
   Check,
   ChevronDown,
+  Circle,
+  Copy,
+  CornerDownRight,
+  Ellipsis,
   Expand,
   Eye,
+  EyeOff,
   Focus,
-  Keyboard,
-  LockKeyhole,
+  Folder,
+  GitBranch,
+  MailOpen,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
   Mic,
   MicOff,
-  Minimize2,
   Monitor,
+  PanelLeft,
+  PanelRight,
+  Paperclip,
+  Pause,
+  Pencil,
+  PictureInPicture2,
+  Pin,
+  PinOff,
+  Play,
+  Plus,
   RefreshCw,
   ScanLine,
+  SlidersHorizontal,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { errorMessage } from "../bridge";
 import { useVoice } from "./voice";
-import { Orb } from "./Orb";
+import { Orb, type OrbState } from "./Orb";
 import {
   DesktopLedger,
   checkWatch,
@@ -86,27 +149,21 @@ import {
   type Frame,
   type Target,
 } from "./desktopPolicy.ts";
+import { gap } from "./checklist.ts";
 import "./desktop.css";
 
-type Turn = {
-  owner?: number;
-  delegated?: boolean;
-  evidence?: Reading[];
-  who: "You" | "Jarvis" | "Activity";
-  view?: string;
-  text: string;
-  source?: string;
-  help?: { app: string; kind: HelpKind; id: string; title: string; at: number };
-};
+type Said = Omit<Turn, "id" | "at">;
+type Waiting = { id: string; text: string; files: Attachment[] };
 type Proposal = { target: Target; line?: string; tool?: Tool; seq?: number };
 const initial = "Select a window";
+const narrow = matchMedia("(max-width: 1040px)");
 export default function Desktop({ workflows }: { workflows: () => void }) {
   const { book, setBook, problem, loaded, saving } = useNotebook();
   const [objective, setObjective] = useState("");
   const [screenOff, setScreenOff] = useState(false);
   const [paused, setPaused] = useState(false);
   const thread = useRef<Thread | null>(null);
-  const [switching, setSwitching] = useState(false);
+  const [switching, setSwitching] = useState<boolean | "add" | Slot>(false);
   const slot = thread.current?.active;
   const plan = capabilities(book, slot ? (slot.workspace ?? null) : undefined);
   if (slot) plan.conversation = slot.name;
@@ -123,6 +180,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const agentTurn = useRef(false);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [progress, setProgress] = useState("");
+  const [work, setWorkNow] = useState<Work>(noWork);
+  const working = useRef<Work>(noWork);
+  const shownWork = useDeferredValue(work);
+  function setWork(next: Work) {
+    working.current = next;
+    setWorkNow(next);
+  }
+  const began = useRef(0);
   const [agentOptions, setAgentOptions] = useState<Controls | null>(null);
   const model = agentOptions?.options.find((o) => o.category === "model");
   const [inspectTask, setInspectTask] = useState(false);
@@ -162,7 +227,35 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         const owner = thread.current?.slots.find((s) => s.client === client);
         if (owner) append({ who: "Activity", text, source: owner.name });
       },
+      (next) => {
+        if (agent.current === client) setWork(next);
+      },
     );
+    return client;
+  }
+  // An earlier chat goes on in the agent's own copy of it when that still exists.
+  const resume = useRef<{ agent: AgentId; cwd: string; id: string } | null>(
+    null,
+  );
+  async function connected() {
+    const client = getAgent();
+    const from = resume.current;
+    resume.current = null;
+    if (
+      from &&
+      !client.sessionId &&
+      from.agent === workspace?.agent &&
+      from.cwd === workspace.cwd
+    ) {
+      const owner = thread.current?.active;
+      try {
+        await client.load(from.id);
+        if (owner) thread.current?.delivered(owner);
+      } catch {
+        // It gets the text of the chat with the next question instead.
+      }
+      if (agent.current !== client) throw Error("Interrupted");
+    }
     return client;
   }
   function switchSession(next: Slot, transfer: boolean) {
@@ -187,7 +280,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   }
   async function inspect() {
     try {
-      await getAgent().inspect();
+      await (await connected()).inspect();
     } catch (e) {
       disconnectAgent();
       throw e;
@@ -228,6 +321,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     agent.current = null;
     setApproval(null);
     setProgress("");
+    setWork(noWork);
   }
   const [readText, setReadText] = useState(false);
   const [goalHelp, setGoalHelp] = useState(false);
@@ -239,6 +333,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [timeline, setTimeline] = useState(false);
   const [panel, setPanel] = useState(false);
   const [run, setRun] = useState<Run | null>(null);
+  const [compact, setCompact] = useState(false);
+  const editing = panel && !run && !compact;
   const currentRun = useRef<Run | null>(null);
   function updateRun(value: Run | null) {
     currentRun.current = value;
@@ -253,16 +349,38 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       text: "Marked “" + live.list.steps[index].label + "” done.",
     });
   }
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<string | false>(false);
+  const [nav, setNav] = useState(!narrow.matches);
+  const [side, setSide] = useState(true);
+  const { features, missing } = useSupport();
+  const [queued, setQueued] = useState(""); // Asked before there is a view.
+  const queuedFiles = useRef<Attachment[]>([]);
+  const [queue, setQueue] = useState<Waiting[]>([]); // Asked while it works.
+  const [held, setHeldQueue] = useState(false); // You stopped it, so they wait.
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const prefs = usePrefs();
+  const [chatId, setChatId] = useState("");
+  const chatNow = useRef("");
+  const drafts = useRef(new Map<string, string>());
+  const trail = useRef({ list: [""], at: 0 });
+  const [menu, setMenu] = useState<"all" | "chats" | false>(false);
+  const [finding, setFinding] = useState(false);
+  const [away, setAway] = useState(false); // Scrolled up, so don't follow.
+  const [quote, setQuote] = useState<{ x: number; y: number; text: string }>();
+  const [zoom, setZoom] = useState(false);
+  const [full, setFull] = useState(false);
+  const [changes, setChanges] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [token, setToken] = useState("");
   const [orb, setOrb] = useState(false);
-  const [held, setHeld] = useState(false);
+  const [pushing, setPushing] = useState(false); // The talk key is down.
   const [targets, setTargets] = useState<Target[]>([]);
   const [target, setTarget] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const readyToWatch = target === "group" ? selected.length >= 2 : !!target;
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shortcut, setShortcut] = useState(false);
-  const [compact, setCompact] = useState(false);
   const [status, setStatus] = useState(initial);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [issue, setIssue] = useState("");
@@ -297,9 +415,9 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           : "Reading window…"
         : voice.listening
           ? book.mode === "push"
-            ? held
+            ? pushing
               ? "Listening"
-              : "Hold Ctrl + Alt + Space"
+              : "Hold " + keys("Ctrl + Alt + Space")
             : book.mode === "wake"
               ? "Say “Jarvis, …”"
               : "Listening"
@@ -308,18 +426,26 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     try {
       const list = await invoke<Target[]>("desktop_windows");
       setTargets(list);
+      setSelected((ids) => ids.filter((id) => list.some((t) => t.id === id)));
       setTarget((old) =>
-        old === "follow" || list.some((t) => t.id === old) ? old : "",
+        old === "group" || old === "follow" || list.some((t) => t.id === old)
+          ? old
+          : "",
       );
     } catch (e) {
       setIssue(errorMessage(e));
     }
   }
-  function append(turn: Turn) {
+  function append(turn: Said) {
     const f = lastFrame.current;
     const view = f ? session.current + "-" + f.seq : undefined;
     const owner = thread.current?.active.id;
-    setHistory((old) => [...old.slice(-39), { ...turn, view, owner }]);
+    const id = crypto.randomUUID();
+    if (turn.who === "You") setAway(false);
+    setHistory((old) => [
+      ...old.slice(-199),
+      { ...turn, view, owner, id, at: Date.now() },
+    ]);
   }
   function reply(
     text: string,
@@ -327,8 +453,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     at: number,
     source?: string,
     evidence?: Reading[],
+    done?: Pick<Turn, "steps" | "ms">,
   ) {
     append({
+      ...done,
       evidence,
       who: "Jarvis",
       text,
@@ -420,9 +548,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       !task.approval &&
       !proposal &&
       !settings &&
-      !panel &&
-      !timeline &&
-      !held &&
+      !editing &&
+      !pushing &&
       !voice.partial &&
       !voice.speaking &&
       !question.trim();
@@ -478,7 +605,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       readingTask ||
       thinking ||
       voice.partial ||
-      held ||
+      pushing ||
       proposal ||
       settings ||
       analyzed.current === frame
@@ -553,7 +680,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     readingTask,
     thinking,
     voice.partial,
-    held,
+    pushing,
     proposal,
     settings,
     book.taskRules,
@@ -572,11 +699,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       !active ||
       readingTask ||
       thinking ||
-      held ||
+      pushing ||
       proposal ||
       settings ||
-      timeline ||
-      panel ||
+      editing ||
       question.trim() ||
       voice.partial ||
       voice.speaking ||
@@ -616,11 +742,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     active,
     readingTask,
     thinking,
-    held,
+    pushing,
     proposal,
     settings,
-    timeline,
-    panel,
+    editing,
     question,
     voice.partial,
     voice.speaking,
@@ -632,8 +757,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   useEffect(() => {
     if (
       !active ||
-      panel ||
-      timeline ||
+      editing ||
       run?.pending !== undefined ||
       approval ||
       task.approval ||
@@ -648,7 +772,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       voice.partial ||
       question.trim() ||
       settings ||
-      held ||
+      pushing ||
       status !== "Watching"
     )
       return;
@@ -663,8 +787,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     return () => clearInterval(timer);
   }, [
     active,
-    panel,
-    timeline,
+    editing,
     approval,
     task.approval,
     inspectTask,
@@ -680,7 +803,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     voice.partial,
     question,
     settings,
-    held,
+    pushing,
     status,
     voice.enabled,
     book.piper,
@@ -714,7 +837,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           }
         },
       ),
-      listen<boolean>("desktop-push", ({ payload }) => setHeld(payload)),
+      listen<boolean>("desktop-push", ({ payload }) => setPushing(payload)),
       listen<string>("desktop-fallback", ({ payload }) => {
         if (session.current) append({ who: "Activity", text: payload });
       }),
@@ -727,8 +850,117 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     };
   }, []);
   useEffect(() => {
-    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
-  }, [history, thinking, proposal, progress]);
+    if (chat.current && !away)
+      chat.current.scrollTop = chat.current.scrollHeight;
+  }, [history, thinking, proposal, progress, shownWork, settings, chatId]);
+  // The chat list follows the conversation. A chat exists once you have asked.
+  useEffect(() => {
+    const last = history.at(-1);
+    const first = history.find((t) => t.who === "You");
+    if (!last || !first) return;
+    if (!chatNow.current) {
+      chatNow.current = crypto.randomUUID();
+      setChatId(chatNow.current);
+      trail.current.list[trail.current.at] = chatNow.current;
+    }
+    const id = chatNow.current;
+    const owner = thread.current?.active;
+    setBook((b) => {
+      const old = b.chats.find((c) => c.id === id);
+      if (old && old.turns.at(-1)?.id === last.id) return b;
+      const same = old?.workspace?.agent === owner?.workspace?.agent;
+      const next: Chat = {
+        ...old,
+        id,
+        project: old?.project ?? b.project,
+        title: old?.title ?? titleOf(first.text),
+        created: old?.created ?? first.at,
+        at: last.at,
+        unread: last.who === "Jarvis" && !document.hasFocus(),
+        workspace: owner?.workspace,
+        sessionId:
+          owner?.client?.sessionId || (same ? old?.sessionId : undefined),
+        turns: history,
+      };
+      return {
+        ...b,
+        chats: old
+          ? b.chats.map((c) => (c === old ? next : c))
+          : [next, ...b.chats],
+      };
+    });
+    if (last.who === "Jarvis") alertUser();
+  }, [history]);
+  function alertUser() {
+    if (prefs.attention && !document.hasFocus())
+      getCurrentWindow()
+        .requestUserAttention(2)
+        .catch(() => {}); // Only a nicety, and some desktops have none.
+  }
+  useEffect(() => {
+    if (approval || task.approval) alertUser();
+  }, [approval, task.approval]);
+  const setChat = (id: string, patch: Partial<Chat>) =>
+    setBook((b) => ({ ...b, chats: change(b.chats, id, patch) }));
+  useEffect(() => {
+    const read = () =>
+      setBook((b) =>
+        b.chats.some((c) => c.id === chatNow.current && c.unread)
+          ? { ...b, chats: change(b.chats, chatNow.current, { unread: false }) }
+          : b,
+      );
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, []);
+  // Messages that waited for the agent go one at a time, in order.
+  useEffect(() => {
+    if (!queue.length) return void (held && setHeldQueue(false));
+    if (
+      held ||
+      thinking ||
+      background ||
+      busy ||
+      approval ||
+      switching ||
+      inspectAgent ||
+      inspectTask ||
+      !active ||
+      !(screenOff || frame)
+    )
+      return;
+    const [next, ...rest] = queue;
+    setQueue(rest);
+    void ask(next.text, next.files);
+  }, [
+    queue,
+    held,
+    thinking,
+    background,
+    busy,
+    approval,
+    switching,
+    inspectAgent,
+    inspectTask,
+    active,
+    screenOff,
+    frame,
+  ]);
+  useEffect(() => {
+    const fit = () => setNav(!narrow.matches);
+    narrow.addEventListener("change", fit);
+    return () => narrow.removeEventListener("change", fit);
+  }, []);
+  // The first question can be typed before a conversation exists.
+  useEffect(() => {
+    if (!queued || !active || busy || !(screenOff || frame)) return;
+    setQueued("");
+    void ask(queued, queuedFiles.current);
+    queuedFiles.current = [];
+  }, [queued, active, busy, screenOff, frame]);
+  const usable = loaded || !!problem; // Unreadable memory must not lock the rest.
+  useEffect(() => {
+    if (usable) field.current?.focus();
+  }, [usable]);
   useEffect(() => {
     if (voice.partial && thinking) {
       if (agentTurn.current) agent.current?.interrupt();
@@ -738,9 +970,19 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       setThinking(false);
     }
   }, [voice.partial, thinking]);
+  // The view it asked about will not come: hand the words back.
+  function unqueue() {
+    setQuestion((v) => [queued, v].filter(Boolean).join(" "));
+    setQueued("");
+    const back = queuedFiles.current;
+    queuedFiles.current = [];
+    if (back.length) setAttached((now) => [...back, ...now].slice(0, 10));
+  }
   async function start(memoryOnly = false) {
-    if ((!memoryOnly && !target) || busy) return;
+    if ((memoryOnly ? !loaded && !session.current : !readyToWatch) || busy)
+      return;
     const replaces = session.current;
+    if (memoryOnly && replaces) unqueue();
     const key = crypto.randomUUID();
     session.current = key;
     setBusy(true);
@@ -762,14 +1004,23 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         key,
         replaces: replaces || null,
         memoryOnly,
-        target: memoryOnly || target === "follow" ? null : target,
+        target:
+          memoryOnly || target === "follow"
+            ? null
+            : target === "group"
+              ? selected
+              : target,
         deferVision: !!plan.screenAgent || book.provider.kind !== "builtin",
       });
       if (session.current !== key) return;
       setShortcut(available);
       setScreenOff(memoryOnly);
       setPaused(!!replaces && memoryOnly);
-      if (!replaces) thread.current = new Thread(workspace);
+      if (!replaces) {
+        thread.current = new Thread(workspace);
+        thread.current.restore(exchanges(history), "Earlier in this chat");
+        setHistory((old) => old.map((t) => ({ ...t, owner: 1 })));
+      }
       setActive(true);
       if (memoryOnly) setStatus(replaces ? "Capture paused" : "Screen off");
       else if (target === "follow" && !lastFrame.current)
@@ -797,9 +1048,16 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     }
   }
   async function end(native = false) {
+    const last = thread.current?.active;
+    if (last?.workspace && last.client?.sessionId)
+      resume.current = { ...last.workspace, id: last.client.sessionId };
+    setQueue([]);
     thread.current?.close();
     thread.current = null;
     setSwitching(false);
+    unqueue();
+    setTarget("");
+    setSelected([]);
     task.close();
     setInspectTask(false);
     disconnectAgent();
@@ -818,22 +1076,21 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     setScreenOff(false);
     setPaused(false);
     setPanel(false);
+    setFull(false);
     updateRun(null);
     setGoalHelp(false);
     quietUntil.current = 0;
     setWarnings(false);
-    setHeld(false);
+    setPushing(false);
     setSettings(false);
     setBusy(true);
     setActive(false);
     setThinking(false);
-    setHistory([]);
     setFrame(null);
     setProposal(null);
     setPreviewLabel("");
     setWatch("");
     setPhrase("");
-    setQuestion("");
     setIssue("");
     setStatus(initial);
     try {
@@ -848,7 +1105,20 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     }
   }
   function cancel() {
-    if (agentTurn.current) agent.current?.interrupt();
+    if (agentTurn.current) {
+      agent.current?.interrupt();
+      const { text, steps } = working.current;
+      // Keep what it had written and changed when you stopped it.
+      if (text || steps.length)
+        append({
+          who: "Jarvis",
+          text: text || "Stopped before an answer.",
+          source: plan.conversation + " · You stopped it",
+          steps,
+          ms: Date.now() - began.current,
+        });
+    }
+    if (queue.length) setHeldQueue(true);
     agentTurn.current = false;
     setProgress("");
     revision.current++;
@@ -892,8 +1162,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       setIssue(errorMessage(e));
     }
   }
-  async function ask(input: string) {
+  async function ask(input: string, files: Attachment[] = []) {
     let q = input.trim();
+    // Speech and queued questions leave a different draft alone.
+    const clearDraft = () => setQuestion((v) => (v === input ? "" : v));
     const f = lastFrame.current,
       key = session.current;
     if (!q || !key || busy || switching || inspectAgent || inspectTask) return;
@@ -902,7 +1174,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       /^(?:stop|cancel) (?:the )?(?:delegated |agent )?task[.!]?$/i.test(q) &&
       task.request
     ) {
-      setQuestion("");
+      clearDraft();
       task.cancel();
       return;
     }
@@ -939,7 +1211,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       /^(?:cancel|stop) (?:the )?background (?:task|job)[.!]?$/i.test(q) &&
       backgroundId.current !== null
     ) {
-      setQuestion("");
+      clearDraft();
       cancelBackground();
       return;
     }
@@ -947,14 +1219,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     if (/^(stop|cancel|quiet|never mind)[.!]?$/i.test(q)) {
       cancel();
       setProposal(null);
-      setQuestion("");
+      clearDraft();
       return;
     }
     if (/^(stop watching|end session)[.!]?$/i.test(q)) {
       void end();
       return;
     }
-    setQuestion("");
+    clearDraft();
     setIssue("");
     setProposal(null);
     setReadText(false);
@@ -963,13 +1235,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     const id = ++revision.current,
       at = Date.now();
     setThinking(false);
-    append({ who: "You", text: q });
+    append({ who: "You", text: q, files: files.map((f) => f.name) });
     if (agentTurn.current) {
       agent.current?.interrupt();
       agentTurn.current = false;
       setProgress("");
     }
-    const request = intent(q);
+    // Files only mean something to an agent, never to FastTalk's own commands.
+    const request = files.length ? { kind: "talk" as const } : intent(q);
     if (request.kind === "invalid") {
       reply(
         "Keep the goal brief and leave out sensitive details.",
@@ -1036,7 +1309,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         return;
       }
     }
-    if (f) {
+    if (f && !files.length) {
       const answer =
         tasks.current.goals.answer(q, Date.now()) ?? tasks.current.answer(q);
       if (answer) {
@@ -1056,7 +1329,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       /^(?:watch for|tell me when you see|alert me when you see|(?:focus|bring back|switch to) (?:this |that |the )?(?:window|app))\b/i.test(
         q,
       );
-    if (route && (screenOff || tool || !fasttalkCommand)) {
+    if (route && (files.length || screenOff || tool || !fasttalkCommand)) {
       if (!screenOff && !f) {
         setIssue(
           "Waiting for a captured view. Pause sharing to ask without a screenshot.",
@@ -1076,7 +1349,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         setIssue(errorMessage(e));
         return;
       }
+      turn.files = files;
       setThinking(true);
+      setWork({ ...noWork, plan: working.current.plan });
+      began.current = Date.now();
       agentTurn.current = true;
       const live = () =>
         Boolean(session.current) &&
@@ -1100,9 +1376,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         }
         if (!live()) return;
         const owner = thread.current?.active;
+        const client = await connected();
+        if (!live()) return;
         if (!q.startsWith("/") && owner?.pending.length)
           turn.handoff = owner.pending;
-        const answer = await getAgent().ask(turn);
+        const answer = await client.ask(turn);
         if (live()) {
           if (owner && turn.handoff) thread.current?.delivered(owner);
           if (!turn.knowledge && !turn.evidence && !answer.failedTool && !tool)
@@ -1130,11 +1408,18 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               text: message,
               source: "Background · " + attribution,
               evidence,
+              steps: answer.steps,
+              ms: Date.now() - at,
             });
-          } else reply(message, null, at, attribution, evidence);
+          } else
+            reply(message, null, at, attribution, evidence, {
+              steps: answer.steps,
+              ms: Date.now() - at,
+            });
         }
       } catch (e) {
         if (live()) {
+          setHeldQueue(true);
           disconnectAgent();
           setIssue(plan.conversation + " · " + errorMessage(e));
         }
@@ -1509,126 +1794,1104 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       }
     }
   }
+  const needsFolder = !!workspace && !workspace.cwd;
+  async function chooseFolder(agent: AgentId) {
+    try {
+      const cwd = await open({
+        directory: true,
+        multiple: false,
+        title: "Select agent project folder",
+      });
+      if (cwd)
+        setBook((b) => ({
+          ...b,
+          workspaces: chooseWorkspace(b, agent, { cwd }),
+        }));
+    } catch (e) {
+      setIssue(errorMessage(e));
+    }
+  }
+  function chooseAgent(id: AgentId | "") {
+    const workspaces = chooseWorkspace(book, id);
+    resume.current = null;
+    setIssue("");
+    setBook((b) => ({ ...b, workspaces }));
+    if (id && !workspaces.at(-1)?.cwd) void chooseFolder(id);
+  }
+  async function submit(other = false, again?: string) {
+    const files = again ? [] : attached;
+    const text =
+      again ?? (question.trim() || (files.length ? "Look at this." : ""));
+    if (!text || needsFolder || queued) return;
+    const clear = () => {
+      if (again) return;
+      setQuestion("");
+      setAttached([]);
+    };
+    if (active) {
+      if (thinking && (prefs.followUp === "queue") !== other) {
+        clear();
+        setQueue((q) => [...q, { id: crypto.randomUUID(), text, files }]);
+        return;
+      }
+      setAttached([]);
+      return ask(text, files);
+    }
+    queuedFiles.current = files;
+    setQueued(text);
+    clear();
+    await start(!readyToWatch);
+    if (session.current) return;
+    unqueue();
+  }
+  async function microphone() {
+    try {
+      if (!session.current) await start(!readyToWatch);
+      if (session.current) await voice.toggleMic();
+    } catch (e) {
+      setIssue(errorMessage(e));
+    }
+  }
+  // Chats
+  const chats = book.chats;
+  const thisChat = chats.find((c) => c.id === chatId);
+  const locked =
+    busy || voice.busy || thinking || background || !!approval || !!queued;
+  function lockedToast() {
+    toast(
+      approval
+        ? plan.conversation + " needs an answer first"
+        : "Wait for the answer, or stop it first",
+    );
+  }
+  async function openChat(chat?: Chat, project = book.project, step = 0) {
+    setSettings(false);
+    if (narrow.matches) setNav(false);
+    if (chat && chat.id === chatId) {
+      setChat(chat.id, { unread: false });
+      field.current?.focus();
+      return;
+    }
+    if (locked) return lockedToast();
+    const to = chat?.project ?? project;
+    drafts.current.set(chatNow.current, question);
+    // A project has its own agents and memory, so its sharing starts over too.
+    if (session.current && to !== book.project) await end();
+    voice.interrupt();
+    if (session.current) {
+      disconnectAgent();
+      thread.current?.close();
+      thread.current = new Thread(chat ? chat.workspace : slot?.workspace);
+      if (chat)
+        thread.current.restore(exchanges(chat.turns), "Earlier in this chat");
+    }
+    revision.current++;
+    resume.current =
+      chat?.workspace && chat.sessionId
+        ? { ...chat.workspace, id: chat.sessionId }
+        : null;
+    setBook((b) => {
+      const next = changeProject(b, to);
+      return chat
+        ? {
+            ...next,
+            chats: change(b.chats, chat.id, { unread: false }),
+            workspaces: chooseWorkspace(
+              next,
+              chat.workspace?.agent ?? "",
+              chat.workspace && {
+                cwd: chat.workspace.cwd,
+                screen: chat.workspace.screen,
+                actions: chat.workspace.actions,
+                knowledge: chat.workspace.knowledge,
+              },
+            ),
+          }
+        : next;
+    });
+    const id = chat?.id ?? "";
+    if (step) trail.current.at += step;
+    else {
+      const { list, at } = trail.current;
+      if (list[at] !== id)
+        trail.current = { list: [...list.slice(0, at + 1), id], at: at + 1 };
+    }
+    chatNow.current = id;
+    setChatId(id);
+    setHistory((chat?.turns ?? []).map((t) => ({ ...t, owner: 1 })));
+    setWork(noWork);
+    setQueue([]);
+    setAttached([]);
+    setQuestion(drafts.current.get(id) ?? "");
+    setObjective("");
+    setIssue("");
+    setProposal(null);
+    setPreviewLabel("");
+    setFinding(false);
+    setAway(false);
+    setQuote(undefined);
+    setChanges(false);
+    if (!session.current) setFull(false);
+    field.current?.focus();
+  }
+  const stepTo = (step: number) => {
+    const { list, at } = trail.current;
+    for (let i = at + step; i >= 0 && i < list.length; i += step) {
+      const chat = chats.find((c) => c.id === list[i]);
+      if (!list[i] || (chat && !chat.archived))
+        return () => void openChat(chat, undefined, i - at);
+    }
+  };
+  function archive(chat: Chat) {
+    if (chat.id === chatId && locked) return lockedToast();
+    setChat(chat.id, { archived: true, pinned: false });
+    if (chat.id === chatId) void openChat();
+    toast("Chat archived", () =>
+      setChat(chat.id, { archived: false, pinned: chat.pinned }),
+    );
+  }
+  async function erase(chat: Chat) {
+    if (chat.id === chatId && locked) return lockedToast();
+    const yes = await askFor({
+      title: "Delete this chat?",
+      body: "“" + chat.title + "” is removed from FastTalk for good.",
+      action: "Delete",
+      danger: true,
+    });
+    if (!yes) return;
+    setBook((b) => ({ ...b, chats: b.chats.filter((c) => c.id !== chat.id) }));
+    if (chat.id !== chatId) return;
+    chatNow.current = "";
+    setHistory([]);
+    void openChat();
+  }
+  async function rename(chat: Chat) {
+    const title = await askFor({
+      title: "Rename chat",
+      value: chat.title,
+      action: "Rename",
+    });
+    if (title) setChat(chat.id, { title });
+  }
+  function branch(chat: Chat, until?: string) {
+    if (locked) return lockedToast();
+    const end = chat.turns.findIndex((t) => t.id === until);
+    const at = Date.now();
+    const copyOf: Chat = {
+      ...chat,
+      id: crypto.randomUUID(),
+      title: titleOf(chat.title) + " (2)",
+      at,
+      created: at,
+      pinned: false,
+      sessionId: undefined, // The agent's own copy belongs to the first chat.
+      turns: until ? chat.turns.slice(0, end + 1) : chat.turns,
+    };
+    setBook((b) => ({ ...b, chats: [copyOf, ...b.chats] }));
+    void openChat(copyOf);
+    toast("Branched into a new chat");
+  }
+  const chatMenu = (chat: Chat): Item[] => [
+    {
+      label: chat.pinned ? "Unpin" : "Pin",
+      icon: chat.pinned ? <PinOff /> : <Pin />,
+      keys: chat.id === chatId ? keyOf("pin") : undefined,
+      run: () => setChat(chat.id, { pinned: !chat.pinned }),
+    },
+    {
+      label: "Rename",
+      icon: <Pencil />,
+      keys: chat.id === chatId ? keyOf("rename") : undefined,
+      run: () => void rename(chat),
+    },
+    {
+      label: chat.unread ? "Mark as read" : "Mark as unread",
+      icon: <MailOpen />,
+      run: () => setChat(chat.id, { unread: !chat.unread }),
+    },
+    {
+      label: "Branch",
+      icon: <GitBranch />,
+      run: () => branch(chat),
+    },
+    {
+      label: "Copy as Markdown",
+      icon: <Copy />,
+      run: () => copy(asMarkdown(chat), "Chat copied"),
+    },
+    "-",
+    {
+      label: "Archive",
+      icon: <Archive />,
+      keys: chat.id === chatId ? keyOf("archive") : undefined,
+      run: () => archive(chat),
+    },
+    {
+      label: "Delete",
+      icon: <Trash2 />,
+      danger: true,
+      run: () => void erase(chat),
+    },
+  ];
+  async function dropProject(name: string) {
+    if (session.current && name === book.project)
+      return toast("Stop the conversation first");
+    const yes = await askFor({
+      title: "Remove " + name + "?",
+      body: "Its chats, notes and checklists are deleted. The files in its folder stay.",
+      action: "Remove",
+      danger: true,
+    });
+    if (!yes) return;
+    if (name === book.project) await openChat();
+    setBook((b) => removeProject(b, name));
+  }
+  // Who answers, and how. The same menu before and during a conversation.
+  function agentItems(problem = ""): Item[] {
+    const slots = thread.current?.slots;
+    const wait = locked && "Wait for the answer, or stop it first";
+    const options = thread.current?.active.options?.options ?? [];
+    return [
+      { heading: "Talk to" },
+      ...(slots
+        ? slots.map((next) => ({
+            label: next.name,
+            hint: next.disconnected ? "Disconnected" : next.savedTitle,
+            on: next === slot,
+            off: next !== slot && (next.disconnected || wait),
+            run: () => next !== slot && pickSession(next),
+          }))
+        : (["", ...Object.keys(agents)] as (AgentId | "")[]).map((id) => ({
+            label: id ? agents[id].name : "Local chat",
+            hint: id ? undefined : "Stays on this computer",
+            on: id === (workspace?.agent ?? ""),
+            off: (!loaded && "Memory is still loading") || wait,
+            run: () => chooseAgent(id),
+          }))),
+      ...(slots
+        ? [
+            {
+              label: "Add an agent…",
+              icon: <Plus />,
+              off: wait,
+              run: () => setSwitching("add"),
+            },
+          ]
+        : workspace
+          ? [
+              {
+                label: workspace.cwd ? "Change folder…" : "Choose a folder…",
+                hint: workspace.cwd,
+                icon: <Folder />,
+                run: () => void chooseFolder(workspace.agent),
+              },
+            ]
+          : []),
+      ...(active && external
+        ? [
+            ...options
+              .filter((o) => o.choices && o.category !== "mode")
+              .flatMap((o): Item[] => [
+                "-",
+                { heading: o.name },
+                ...o.choices!.map((c) => ({
+                  label: c.name,
+                  on: c.id === o.value,
+                  off: wait,
+                  run: () => configure(o.id, c.id),
+                })),
+              ]),
+            "-" as const,
+            ...(!options.length
+              ? [{ label: problem || "Loading models…", off: true }]
+              : []),
+            {
+              label: "All settings…",
+              icon: <SlidersHorizontal />,
+              off: wait,
+              run: () => setInspectAgent(true),
+            },
+          ]
+        : []),
+    ];
+  }
+  function configure(id: string, value: string) {
+    getAgent()
+      .configure(id, value)
+      .catch((e) => toast(errorMessage(e)));
+  }
+  function pickAgent(at: Element) {
+    openMenu(at, agentItems(), true);
+    if (active && external && !agentOptions && !locked)
+      inspect()
+        .then(() => updateMenu(at, agentItems()))
+        .catch((e) => {
+          setIssue(plan.conversation + " · " + errorMessage(e));
+          updateMenu(at, agentItems("Couldn’t load models"));
+        });
+  }
+  // Only ask when there is recent chat worth bringing along.
+  // While sharing, also say where the screen will go.
+  const pickSession = (next: Slot) =>
+    thread.current?.missed(next).length ||
+    (active &&
+      !screenOff &&
+      (next.workspace?.screen ?? "provider") !== "provider")
+      ? setSwitching(next)
+      : switchSession(next, false);
+
+  // Everything you can do, for the command menu, shortcuts and their settings.
+  const list = order(
+    chats.filter((c) => !c.archived),
+    prefs.sort,
+  );
+  const inOrder =
+    prefs.group === "list"
+      ? [...list.filter((c) => c.pinned), ...list.filter((c) => !c.pinned)]
+      : [
+          ...list.filter((c) => c.pinned),
+          ...book.projects.flatMap((p) =>
+            prefs.closed.includes(p)
+              ? []
+              : list.filter((c) => !c.pinned && c.project === p),
+          ),
+        ];
+  const beside = (step: number) => {
+    const i = inOrder.findIndex((c) => c.id === chatId);
+    const next =
+      inOrder[i < 0 ? (step > 0 ? 0 : inOrder.length - 1) : i + step];
+    if (next) void openChat(next);
+  };
+  const noChat = !thisChat && "Nothing has been said in this chat yet";
+  const idle = !active && "Nothing is running";
+  const go = (section: string) => setSettings(section);
+  const resize = (by: number) =>
+    setPrefs({
+      size: by ? Math.min(20, Math.max(11, prefs.size + by)) : defaults.size,
+    });
+  const attach = useRef<() => void>(() => {});
+  const noFiles =
+    external || (!active && workspace)
+      ? ""
+      : "Local chat can’t read files. Choose an agent first.";
+  const canChange = useMemo(
+    () => changedFiles(history.flatMap((t) => t.steps ?? [])).length,
+    [history],
+  );
+  const commands: Command[] = [
+    [
+      "new",
+      "New chat",
+      "Chats",
+      ["Mod+N", "Mod+Shift+O"],
+      () => void openChat(),
+    ],
+    ["search", "Search chats", "Chats", ["Mod+G"], () => setMenu("chats")],
+    [
+      "find",
+      "Find in chat",
+      "Chats",
+      ["Mod+F"],
+      () => {
+        setSettings(false);
+        setFinding(true);
+      },
+      noChat,
+    ],
+    ["previous", "Previous chat", "Chats", ["Mod+Shift+["], () => beside(-1)],
+    ["next", "Next chat", "Chats", ["Mod+Shift+]"], () => beside(1)],
+    [
+      "pin",
+      thisChat?.pinned ? "Unpin chat" : "Pin chat",
+      "Chats",
+      ["Mod+Alt+P"],
+      () => setChat(chatId, { pinned: !thisChat!.pinned }),
+      noChat,
+    ],
+    [
+      "rename",
+      "Rename chat",
+      "Chats",
+      ["Mod+Alt+R"],
+      () => void rename(thisChat!),
+      noChat,
+    ],
+    ["branch", "Branch chat", "Chats", [], () => branch(thisChat!), noChat],
+    [
+      "archive",
+      "Archive chat",
+      "Chats",
+      ["Mod+Shift+A"],
+      () => archive(thisChat!),
+      noChat,
+    ],
+    ["delete", "Delete chat", "Chats", [], () => void erase(thisChat!), noChat],
+    [
+      "markdown",
+      "Copy chat as Markdown",
+      "Chats",
+      ["Mod+Alt+C"],
+      () => copy(asMarkdown(thisChat!), "Chat copied"),
+      noChat,
+    ],
+    [
+      "code",
+      "Copy last code block",
+      "Chats",
+      ["Mod+Shift+C"],
+      () => {
+        const code = history
+          .findLast((t) => t.who === "Jarvis" && t.text.includes("```"))
+          ?.text.match(/```[^\n]*\n([\s\S]*?)\n?```/g)
+          ?.at(-1);
+        if (code)
+          copy(code.replace(/^```[^\n]*\n|\n?```$/g, ""), "Code copied");
+        else toast("No code in this chat");
+      },
+    ],
+    [
+      "menu",
+      "Command menu",
+      "Go to",
+      ["Mod+K", "Mod+Shift+P"],
+      () => setMenu("all"),
+    ],
+    [
+      "back",
+      "Back",
+      "Go to",
+      ["Mod+[", "Alt+ArrowLeft"],
+      () => stepTo(-1)?.(),
+      !stepTo(-1),
+    ],
+    [
+      "forward",
+      "Forward",
+      "Go to",
+      ["Mod+]", "Alt+ArrowRight"],
+      () => stepTo(1)?.(),
+      !stepTo(1),
+    ],
+    ["settings", "Settings", "Go to", ["Mod+,"], () => go("general"), !loaded],
+    [
+      "keys",
+      "Keyboard shortcuts",
+      "Go to",
+      ["Mod+/"],
+      () => go("shortcuts"),
+      !loaded,
+    ],
+    ["memory", "Memory", "Go to", [], () => go("memory"), !loaded],
+    [
+      "lab",
+      "Workflow lab",
+      "Go to",
+      [],
+      workflows,
+      (active || busy || voice.busy) && "Stop the conversation first",
+    ],
+    [
+      "sidebar",
+      nav ? "Hide sidebar" : "Show sidebar",
+      "View",
+      ["Mod+B"],
+      () => setNav(!nav),
+    ],
+    [
+      "side",
+      "Toggle side panel",
+      "View",
+      ["Mod+Alt+B"],
+      () => toggleSide(),
+      !active && !canChange && "Opens while a conversation is running",
+    ],
+    [
+      "changes",
+      "Show file changes",
+      "View",
+      ["Mod+Shift+G"],
+      () => show("changes"),
+      !canChange && "No file changes in this chat",
+    ],
+    [
+      "mini",
+      compact ? "Full window" : "Small window on top",
+      "View",
+      ["Mod+Alt+M"],
+      () => void size(!compact),
+      idle,
+    ],
+    [
+      "theme",
+      scheme() === "dark" ? "Switch to light" : "Switch to dark",
+      "View",
+      [],
+      () => setPrefs({ mode: scheme() === "dark" ? "light" : "dark" }),
+    ],
+    ["bigger", "Larger text", "View", ["Mod+="], () => resize(1)],
+    ["smaller", "Smaller text", "View", ["Mod+-"], () => resize(-1)],
+    ["normal", "Normal text size", "View", ["Mod+0"], () => resize(0)],
+    [
+      "write",
+      "Write a message",
+      "Conversation",
+      ["Mod+L"],
+      () => {
+        setSettings(false);
+        requestAnimationFrame(() => field.current?.focus());
+      },
+    ],
+    [
+      "attach",
+      "Attach files",
+      "Conversation",
+      ["Mod+U"],
+      () => attach.current(),
+      noFiles,
+    ],
+    [
+      "agent",
+      "Choose agent and model",
+      "Conversation",
+      ["Mod+Shift+M"],
+      () => {
+        const at = document.querySelector(".agent-open");
+        if (at) pickAgent(at);
+      },
+    ],
+    [
+      "mic",
+      voice.listening ? "Stop microphone" : "Start microphone",
+      "Conversation",
+      ["Mod+Shift+D"],
+      () => void microphone(),
+      missing("voice") || needsFolder || busy || voice.busy,
+    ],
+    [
+      "pause",
+      paused ? "Resume watching" : "Pause watching",
+      "Conversation",
+      ["Mod+Alt+S"],
+      () => void start(!paused),
+      !(active && (!screenOff || paused)) && "Nothing is being watched",
+    ],
+    [
+      "stop",
+      "Stop everything",
+      "Conversation",
+      ["Mod+Alt+X"],
+      () => void end(),
+      idle,
+    ],
+    ...Array.from({ length: 9 }, (_, i) => [
+      "chat" + (i + 1),
+      "Go to chat " + (i + 1),
+      "Chats",
+      ["Mod+" + (i + 1)],
+      () => inOrder[i] && void openChat(inOrder[i]),
+      false,
+      true,
+    ]),
+  ].map((row) => {
+    const [id, title, group, keys, run, off, hidden] = row as [
+      string,
+      string,
+      string,
+      string[],
+      () => void,
+      (string | boolean)?,
+      boolean?,
+    ];
+    return { id, title, group, keys, run, off, hidden };
+  });
+  const keyOf = (id: string) => {
+    const c = commands.find((c) => c.id === id);
+    return c && keysOf(c, prefs.keys)[0];
+  };
+  const tip = (id: string, text: string) => {
+    const combo = keyOf(id);
+    return combo ? text + "\t" + combo : text;
+  };
+  useShortcuts(commands);
+  function findAll(query: string): Entry[] {
+    const q = query.toLowerCase();
+    const found = searchChats(chats, query).map(({ chat, snippet }) => ({
+      id: "chat-" + chat.id,
+      group: query ? "Chats" : "Recent chats",
+      label: chat.title,
+      hint: snippet || chat.project + (chat.archived ? " · Archived" : ""),
+      icon: chat.archived ? <Archive /> : <MessageSquare />,
+      run: () => void openChat(chat),
+    }));
+    if (menu === "chats") return found.slice(0, 30);
+    const act = commands
+      .filter((c) => !c.hidden && c.id !== "menu")
+      .filter((c) => c.title.toLowerCase().includes(q) && (q || !c.off))
+      .sort(
+        (a, b) =>
+          Number(b.title.toLowerCase().startsWith(q)) -
+          Number(a.title.toLowerCase().startsWith(q)),
+      )
+      .map((c) => ({
+        id: c.id,
+        group: "Actions",
+        label: c.title,
+        keys: keyOf(c.id),
+        off: c.off,
+        run: c.run,
+      }));
+    if (!q) return [...found.filter((_, i) => i < 5), ...act];
+    return [
+      ...act.slice(0, 6),
+      ...found.slice(0, 8),
+      ...book.projects
+        .filter((p) => p.toLowerCase().includes(q))
+        .map((p) => ({
+          id: "project-" + p,
+          group: "Projects",
+          label: "New chat in " + p,
+          icon: <Folder />,
+          run: () => void openChat(undefined, p),
+        })),
+      ...sections
+        .filter(([, name]) => name.toLowerCase().includes(q))
+        .map(([id, name, Icon]) => ({
+          id: "settings-" + id,
+          group: "Settings",
+          label: name,
+          icon: <Icon />,
+          run: () => go(id),
+        })),
+      ...book.entries
+        .filter(
+          (e) =>
+            e.kind === "note" && !e.until && e.text.toLowerCase().includes(q),
+        )
+        .slice(0, 5)
+        .map((e) => ({
+          id: "note-" + e.id,
+          group: "Notes",
+          label: e.text,
+          hint: e.project,
+          icon: <Bookmark />,
+          run: () => copy(e.text, "Note copied"),
+        })),
+    ];
+  }
+  const slash: Suggestion[] = [
+    ...(agentOptions?.commands ?? []).map((c) => ({
+      label: "/" + c.name.replace(/^\//, ""),
+      hint: c.description,
+      group: plan.conversation,
+      insert: "/" + c.name.replace(/^\//, "") + " ",
+    })),
+    ...[
+      {
+        label: "Goal",
+        hint: "Say what you want to get done",
+        insert: "My goal is to ",
+      },
+      {
+        label: "Remember",
+        hint: "Save a note in this project",
+        insert: "Remember that ",
+      },
+      {
+        label: "Notes",
+        hint: "Show this project’s notes",
+        insert: "Show my notes",
+      },
+      {
+        label: "Recap",
+        hint: "See where you left off",
+        insert: "Where did we leave off?",
+      },
+      ...(active && !screenOff
+        ? [
+            {
+              label: "Watch for",
+              hint: "Tell you when text shows up",
+              insert: "Watch for ",
+            },
+          ]
+        : []),
+      ...(plan.executor
+        ? [
+            {
+              label: "Delegate",
+              hint: "Give a task to " + plan.taskName,
+              insert: "Delegate ",
+            },
+          ]
+        : []),
+      {
+        label: "New chat",
+        hint: "Start over in this project",
+        run: () => void openChat(),
+      },
+      {
+        label: "Model",
+        hint: "Choose who answers, and how",
+        run: () => commands.find((c) => c.id === "agent")!.run(),
+      },
+    ].map((s) => ({ group: "FastTalk", ...s })),
+  ];
+  const mentions: Suggestion[] = noFiles
+    ? []
+    : [
+        ...book.entries
+          .filter(
+            (e) => e.project === book.project && e.kind === "note" && !e.until,
+          )
+          .map((e) => ({
+            label: e.text,
+            group: "Notes",
+            icon: <Bookmark />,
+            run: () =>
+              setAttached((old) => [...old, textFile(titleOf(e.text), e.text)]),
+          })),
+        ...order(chats, "at")
+          .filter((c) => c.id !== chatId)
+          .map((c) => ({
+            label: c.title,
+            hint: c.project,
+            group: "Chats",
+            icon: <MessageSquare />,
+            run: () =>
+              setAttached((old) => [...old, textFile(c.title, asMarkdown(c))]),
+          })),
+      ];
+  const actsNow = useRef({} as Acts);
+  actsNow.current = {
+    edit: (t) => {
+      setQuestion(t.text);
+      field.current?.focus();
+    },
+    again: (t) => void submit(false, t.text),
+    branch: (t) => thisChat && branch(thisChat, t.id),
+    remember: (t) => {
+      const next = retain(book, "note", t.text, "Saved from a chat");
+      if (next !== book) setBook(next);
+      toast(
+        next === book
+          ? "Couldn’t save that note"
+          : t.text.length > 650
+            ? "Saved the first part as a note"
+            : "Saved as a note",
+      );
+    },
+    speak: (t) => voice.speak(t.text.slice(0, 1200), Date.now()),
+    changes: () => show("changes"),
+  };
+  // One set of handlers for all messages, so typing doesn't draw them again.
+  const acts = useMemo<Acts>(
+    () => ({
+      edit: (t) => actsNow.current.edit(t),
+      again: (t) => actsNow.current.again(t),
+      branch: (t) => actsNow.current.branch(t),
+      remember: (t) => actsNow.current.remember(t),
+      speak: voice.enabled ? (t) => actsNow.current.speak!(t) : undefined,
+      changes: () => actsNow.current.changes(),
+    }),
+    [voice.enabled],
+  );
+  const changeSteps = useMemo(
+    () => history.flatMap((t) => (t.steps?.length ? [t.steps] : [])),
+    [history],
+  );
+  const past = useMemo(
+    () => history.flatMap((t) => (t.who === "You" ? [t.text] : [])).reverse(),
+    [history],
+  );
+  // The local model reads a short question. Agents take whole documents.
+  const limit = noFiles ? 350 : 20000;
+  const rights =
+    active && external
+      ? agentOptions?.options.find((o) => o.category === "mode")
+      : undefined;
+  const modelName = model?.choices?.find((c) => c.id === model.value)?.name;
+  const addItems = (): Item[] => [
+    {
+      label: "Attach files or pictures",
+      icon: <Paperclip />,
+      keys: keyOf("attach"),
+      off: noFiles,
+      run: () => attach.current(),
+    },
+    ...(watching
+      ? [
+          {
+            label: "Summarize the window",
+            icon: <ScanLine />,
+            off: !ready && "Waiting for a view",
+            run: () => void ask("What is on my screen?"),
+          },
+          {
+            label: "Bring the window forward",
+            icon: <Focus />,
+            off: !ready && "Waiting for a view",
+            run: () => void ask("Focus this window"),
+          },
+        ]
+      : []),
+    {
+      label: "Notes and earlier chats",
+      icon: <Bookmark />,
+      hint: "Or type @",
+      off: noFiles || (!mentions.length && "Nothing to add yet"),
+      run: () => {
+        setQuestion((v) => (v && !/\s$/.test(v) ? v + " @" : v + "@"));
+        field.current?.focus();
+      },
+    },
+    {
+      label: "Commands",
+      icon: <CornerDownRight />,
+      hint: "Or type /",
+      off: !!question && "Clear the message first",
+      run: () => {
+        setQuestion("/");
+        field.current?.focus();
+      },
+    },
+  ];
+  const orbState: OrbState = voice.speaking
+    ? "speaking"
+    : thinking || background
+      ? "thinking"
+      : voice.listening
+        ? "listening"
+        : "idle";
+  const watching = active && !screenOff;
+  const view = changes
+    ? "changes"
+    : timeline
+      ? "tasks"
+      : panel
+        ? "checklist"
+        : "screen";
+  const showSide =
+    !compact &&
+    (view === "changes" ||
+      (active && (view !== "screen" || (watching && side))));
+  function show(next: "screen" | "tasks" | "checklist" | "changes") {
+    setChanges(next === "changes");
+    setTimeline(next === "tasks");
+    setPanel(next === "checklist");
+    if (next === "screen") setSide(true);
+  }
+  function hideSide() {
+    show("screen");
+    setSide(false);
+    setFull(false);
+  }
+  const toggleSide = () =>
+    showSide
+      ? hideSide()
+      : show(watching ? "screen" : canChange ? "changes" : "tasks");
+  const noCapture = missing("capture");
+  const noVoice = missing("voice");
+  const next = run ? nextStep(run) : -1;
+  const route = [
+    workspace
+      ? "What you say goes to " +
+        plan.conversation +
+        (plan.screenAgent && (target || watching)
+          ? plan.screen === "auto"
+            ? ", with the window’s image and text."
+            : ", with the window’s text."
+          : ".")
+      : "",
+    (target || watching) && !plan.screenAgent && plan.vision !== "Local vision"
+      ? "Screen questions go to " + plan.vision + "."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const notice =
+    (target && !watching
+      ? (target === "follow"
+          ? "Reads every window you switch to, private ones included."
+          : target === "group"
+            ? "Reads the front window of the ones you pick, new tabs included."
+            : "Reads everything visible in that window, new tabs included.") +
+        " "
+      : "") + (route || (target ? "" : "Local chat stays on this computer."));
+  const sourceLabel = active ? "Resume source" : "Capture source";
+  const refreshLabel = active ? "Refresh sources" : "Refresh windows";
+  const sourcePicker = (!active || screenOff) && !compact && (
+    <div className="source" title={noCapture || undefined}>
+      <Monitor />
+      <select
+        aria-label={sourceLabel}
+        value={target}
+        disabled={busy || !!noCapture}
+        onPointerEnter={() => void refresh()}
+        onChange={(e) => setTarget(e.target.value)}
+      >
+        <option value="">
+          {noCapture ? "No screen sharing" : "No window"}
+        </option>
+        <option value="follow">Follow the front window</option>
+        {features.some((f) => f.id === "group") && (
+          <option value="group">Follow selected windows</option>
+        )}
+        {targets.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.app} · {t.title}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const windowSet = sourcePicker && target === "group" && (
+    <div className="window-set" role="group" aria-label="Windows to follow">
+      <small>
+        {selected.length < 2
+          ? "Pick at least two windows"
+          : selected.length + " windows"}
+      </small>
+      {targets.map((t) => (
+        <label key={t.id} title={t.title}>
+          <input
+            type="checkbox"
+            checked={selected.includes(t.id)}
+            disabled={busy}
+            onChange={() =>
+              setSelected((ids) =>
+                ids.includes(t.id)
+                  ? ids.filter((id) => id !== t.id)
+                  : [...ids, t.id],
+              )
+            }
+          />
+          <span>{t.title}</span>
+          <small>{t.app}</small>
+        </label>
+      ))}
+    </div>
+  );
   const privacy =
     active && (!screenOff || paused) ? (
       <button
+        className="quiet icon"
         title={paused ? "Resume capture" : "Pause capture"}
         aria-label={paused ? "Resume capture" : "Pause capture"}
-        disabled={busy}
+        disabled={busy || (paused && !readyToWatch)}
         onClick={() => void start(!paused)}
       >
         {paused ? <Play /> : <Pause />}
       </button>
     ) : null;
-  const controls = (
-    <div className="desk-controls">
-      {privacy}
-      {!compact && (
-        <button
-          title="Settings and memory"
-          aria-label="Settings and memory"
-          disabled={!loaded}
-          onClick={() => setSettings(true)}
-        >
-          <Settings2 />
-        </button>
-      )}
-      {!compact && (
-        <button
-          title="Hide in tray"
-          aria-label="Hide in tray"
-          onClick={() =>
-            void invoke("desktop_hide").catch((e) => setIssue(errorMessage(e)))
-          }
-        >
-          <PanelBottomClose />
-        </button>
-      )}
-      {active && (
-        <button
-          title="Floating orb"
-          aria-label="Floating orb"
-          onClick={() => void size(true, true)}
-        >
-          <Circle />
-        </button>
-      )}
-      {active && (
-        <button
-          title={compact ? "Expand" : "Keep on top"}
-          aria-label={compact ? "Expand" : "Keep on top"}
-          onClick={() => void size(!compact)}
-        >
-          {compact ? <Expand /> : <Minimize2 />}
-          {!compact && "Compact"}
-        </button>
-      )}
-      {active ? (
-        <button className="stop" onClick={() => void end()}>
-          <Square fill="currentColor" />
-          Stop
-        </button>
-      ) : (
-        <button disabled={busy || voice.busy} onClick={workflows}>
-          Workflows
-        </button>
-      )}
-    </div>
+  const micButton = (
+    <button
+      type="button"
+      className={"icon " + (voice.listening ? "hot" : "quiet")}
+      title={
+        noVoice || (voice.listening ? "Stop microphone" : "Start microphone")
+      }
+      aria-label={voice.listening ? "Stop microphone" : "Start microphone"}
+      disabled={busy || voice.busy || !usable || needsFolder || !!noVoice}
+      onClick={() => void microphone()}
+    >
+      {voice.listening ? <MicOff /> : <Mic />}
+    </button>
   );
   if (orb && active)
     return (
-      <main className="desk floating">
-        <button aria-label="Expand orb" onClick={() => void size(false)}>
-          <Orb active={thinking || voice.speaking || voice.listening} />
+      <main className="desk floating" data-tauri-drag-region>
+        <button
+          className="quiet"
+          aria-label="Expand orb"
+          title="Open FastTalk"
+          onClick={() => void size(false)}
+        >
+          <Orb state={orbState} />
         </button>
-        <small>{voiceState}</small>
-        <div className="desk-row">
-          <button title="Expand" onClick={() => void size(false)}>
-            <Expand />
+        <small data-tauri-drag-region>{voiceState}</small>
+        <div>
+          {micButton}
+          <button
+            className="quiet icon"
+            title="Expand"
+            aria-label="Expand"
+            onClick={() => void size(false)}
+          >
+            <Maximize2 />
           </button>
           <button
-            aria-label={
-              voice.listening ? "Stop microphone" : "Start microphone"
-            }
-            disabled={voice.busy}
-            onClick={() =>
-              void voice.toggleMic().catch((e) => setIssue(errorMessage(e)))
-            }
+            className="quiet icon danger"
+            title="Stop"
+            aria-label="Stop"
+            onClick={() => void end()}
           >
-            {voice.listening ? <MicOff /> : <Mic />}
-          </button>
-          <button className="stop" onClick={() => void end()}>
-            Stop
+            <Square fill="currentColor" />
           </button>
         </div>
       </main>
     );
+  const palette: ReactNode = menu && (
+    <CommandMenu
+      key={menu}
+      find={findAll}
+      placeholder={
+        menu === "chats" ? "Search chats" : "Search chats, actions and settings"
+      }
+      close={() => {
+        setMenu(false);
+        field.current?.focus();
+      }}
+    />
+  );
+  if (settings)
+    return (
+      <>
+        {palette}
+        <Notebook
+          key={settings}
+          commands={commands}
+          erase={(chat) => void erase(chat)}
+          section={settings}
+          features={features}
+          book={book}
+          setBook={setBook}
+          token={token}
+          setToken={setToken}
+          onClose={() => setSettings(false)}
+          live={voice.busy || voice.listening}
+          session={
+            active && (
+              <div className="tools">
+                {approval || task.approval ? (
+                  <button onClick={() => setSettings(false)}>
+                    {approval ? plan.conversation : task.name} needs an answer
+                  </button>
+                ) : (
+                  <span className={"live" + (watching ? " on" : "")}>
+                    {watching ? <Eye /> : <EyeOff />}
+                    <span>{status}</span>
+                  </span>
+                )}
+                {privacy}
+                <button onClick={() => void end()}>Stop</button>
+              </div>
+            )
+          }
+          locked={active}
+          saving={saving}
+          problem={problem}
+          metrics={voice.timings.current}
+        />
+      </>
+    );
   return (
     <main className={"desk" + (compact ? " mini" : "")}>
-      {timeline && (
-        <TaskPanel tracker={tasks.current} close={() => setTimeline(false)} />
-      )}
-      {panel && (
-        <ChecklistPanel
-          book={book}
-          run={run}
-          close={() => setPanel(false)}
-          mark={mark}
-          undo={(i) => {
-            const live = currentRun.current;
-            if (live) {
-              updateRun(reopen(live, i));
-              append({
-                who: "Activity",
-                text: "Reopened “" + live.list.steps[i].label + "”.",
-              });
-            }
-          }}
-          save={(checklists) => setBook((b) => ({ ...b, checklists }))}
-          start={(list) => {
-            updateRun(list ? begin(list, lastFrame.current) : null);
-            setPanel(false);
-          }}
+      {palette}
+      {zoom && frame && (
+        <Zoom
+          src={"data:image/jpeg;base64," + frame.image}
+          title={frame.target.title}
+          close={() => setZoom(false)}
         />
       )}
       {inspectTask && plan.executor && (
@@ -1650,6 +2913,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         <ThreadPanel
           book={book}
           thread={thread.current}
+          initial={switching === true ? undefined : switching}
           connect={createClient}
           choose={switchSession}
           close={() => setSwitching(false)}
@@ -1668,337 +2932,929 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           close={() => setInspectAgent(false)}
         />
       )}
-      {settings && (
-        <Notebook
-          book={book}
-          setBook={setBook}
-          token={token}
-          setToken={setToken}
-          onClose={() => setSettings(false)}
-          live={voice.busy || voice.listening}
-          locked={active}
-          saving={saving}
-          problem={problem}
-          metrics={voice.timings.current}
+      {nav && !compact && (
+        <Sidebar
+          project={book.project}
+          projects={book.projects}
+          chats={chats}
+          current={chatId}
+          state={
+            approval || task.approval
+              ? "waiting"
+              : thinking || background
+                ? "working"
+                : ""
+          }
+          loaded={loaded}
+          kept={book.keepChats}
+          keep={() => {
+            setBook((b) => ({ ...b, keepChats: true }));
+            toast("Chats are kept, encrypted on this computer");
+          }}
+          menu={chatMenu}
+          pin={(c) => setChat(c.id, { pinned: !c.pinned })}
+          archive={archive}
+          open={(c) => void openChat(c)}
+          create={(project) => void openChat(undefined, project)}
+          add={(name) => {
+            if (book.projects.length < 24) void openChat(undefined, name);
+          }}
+          rename={(from, to) => {
+            if (session.current && from === book.project)
+              return toast("Stop the conversation first");
+            const next = renameProject(book, from, to);
+            if (next === book)
+              toast("There is already a project with that name");
+            else setBook(next);
+          }}
+          remove={(name) => void dropProject(name)}
+          search={() => setMenu("all")}
+          back={stepTo(-1)}
+          forward={stepTo(1)}
+          settings={(section) => setSettings(section ?? "general")}
+          workflows={active || busy || voice.busy ? undefined : workflows}
+          hide={() =>
+            void invoke("desktop_hide").catch((e) => setIssue(errorMessage(e)))
+          }
+          tip={tip}
+          close={() => setNav(false)}
         />
       )}
-      <header>
-        <strong>
-          <AudioLines />
-          FastTalk
-        </strong>
-        {!compact && active && (
-          <button
-            className="thread-picker"
-            aria-label="Thread sessions"
-            disabled={busy || thinking || background || !!approval}
-            onClick={() => setSwitching(true)}
-          >
-            {plan.conversation}
-            <ChevronDown />
-          </button>
-        )}
-        {!compact && (
-          <span>
-            {external ? <BookOpen /> : <LockKeyhole />}
-            {background
-              ? "Local chat"
-              : active
-                ? screenOff
-                  ? "Screen off"
-                  : plan.screenLabel
-                : plan.conversation}{" "}
-            · {book.project}
-          </span>
-        )}
-        {controls}
-      </header>
-      <div className="desk-layout">
-        {!compact && (
-          <section className="viewer">
-            <div className="desk-row">
-              <h1>{screenOff ? "Conversation" : "Desktop"}</h1>
-              {active && loaded && (
-                <ProgressButton run={run} open={() => setPanel(true)} />
+      <section
+        className="companion"
+        onClick={() => narrow.matches && nav && setNav(false)}
+      >
+        <header className="bar" data-tauri-drag-region>
+          {!nav && !compact && (
+            <button
+              className="quiet icon"
+              title={tip("sidebar", "Show sidebar")}
+              aria-label="Show sidebar"
+              onClick={() => setNav(true)}
+            >
+              <PanelLeft />
+            </button>
+          )}
+          {compact && <Orb state={orbState} />}
+          {!compact && (
+            <div className="crumbs" data-tauri-drag-region>
+              <strong title={thisChat?.title} data-tauri-drag-region>
+                {thisChat?.title ?? "New chat"}
+              </strong>
+              <span data-tauri-drag-region>{book.project}</span>
+              {thisChat && (
+                <button
+                  className="quiet icon"
+                  title="Chat menu"
+                  aria-label="Chat menu"
+                  onClick={(e) => openMenu(e.currentTarget, chatMenu(thisChat))}
+                >
+                  <Ellipsis />
+                </button>
               )}
-              {active && (
-                <small className="live">
-                  {screenOff ? <EyeOff /> : <Eye />}
+            </div>
+          )}
+          <div className="tools">
+            {active && (
+              <span
+                className={"live" + (status === "Watching" ? " on" : "")}
+                title={frame?.target.title ?? status}
+              >
+                {screenOff ? <EyeOff /> : <Eye />}
+                <span>
                   {status}
+                  {watching && target === "group"
+                    ? " · " + selected.length + " selected"
+                    : ""}
+                </span>
+              </span>
+            )}
+            {privacy}
+            {active && !compact && !!thread.current && (
+              <button
+                className="quiet"
+                aria-label="Thread sessions"
+                title="Agents in this chat"
+                disabled={busy || thinking || background || !!approval}
+                onClick={() => setSwitching(true)}
+              >
+                <span>{plan.conversation}</span>
+              </button>
+            )}
+            {(active || !!canChange) && !compact && (
+              <button
+                className="quiet icon"
+                title={tip(
+                  "side",
+                  showSide ? "Hide side panel" : "Show side panel",
+                )}
+                aria-label="Side panel"
+                aria-pressed={showSide}
+                onClick={toggleSide}
+              >
+                <PanelRight />
+              </button>
+            )}
+            {active && compact && (
+              <button
+                className="quiet icon"
+                title="Shrink to a floating button"
+                aria-label="Floating orb"
+                onClick={() => void size(true, true)}
+              >
+                <Circle />
+              </button>
+            )}
+            {active && (
+              <button
+                className="quiet icon"
+                title={tip(
+                  "mini",
+                  compact ? "Full window" : "Small window on top",
+                )}
+                aria-label={compact ? "Expand" : "Keep on top"}
+                onClick={() => void size(!compact)}
+              >
+                {compact ? <Maximize2 /> : <PictureInPicture2 />}
+              </button>
+            )}
+            {active && (
+              <button
+                title={tip("stop", "Stop everything")}
+                onClick={() => void end()}
+              >
+                Stop
+              </button>
+            )}
+          </div>
+        </header>
+        <div className="thread">
+          {finding && (
+            <Find
+              inside={chat}
+              changed={history}
+              close={() => {
+                setFinding(false);
+                field.current?.focus();
+              }}
+            />
+          )}
+          <div
+            className="turns"
+            aria-live="polite"
+            ref={chat}
+            onScroll={(e) => {
+              const box = e.currentTarget;
+              setAway(box.scrollHeight - box.scrollTop - box.clientHeight > 60);
+              setQuote(undefined);
+            }}
+            onPointerDown={() => setQuote(undefined)}
+            onPointerUp={() =>
+              // The selection is only final once this event is over.
+              setTimeout(() => {
+                const chosen = getSelection();
+                const text = chosen?.toString().trim();
+                if (!text || !chosen!.rangeCount) return;
+                const range = chosen!.getRangeAt(0);
+                const from = range.commonAncestorContainer;
+                const el = from instanceof Element ? from : from.parentElement;
+                if (!el?.closest(".turns")) return;
+                const box = range.getBoundingClientRect();
+                setQuote({
+                  x: Math.max(70, box.left + box.width / 2),
+                  y: Math.max(56, box.top),
+                  text,
+                });
+              })
+            }
+          >
+            {!history.length && !queued && (
+              <div className="greeting">
+                <Orb state={orbState} />
+                <h1>
+                  {active
+                    ? screenOff
+                      ? "Talk to " + (external ? plan.conversation : "FastTalk")
+                      : "Ask about your window"
+                    : "What are you working on?"}
+                </h1>
+                {!compact && screenOff === active && (
+                  <div className="suggestions">
+                    {(external || (!active && workspace)
+                      ? ["Summarize this project", "What should I do next?"]
+                      : [
+                          "Where did we leave off?",
+                          "Show my notes",
+                          "My goal is to finish the release notes",
+                        ]
+                    ).map((text) => (
+                      <button
+                        key={text}
+                        className="quiet"
+                        onClick={() => setQuestion(text)}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {history.map((t, i) => (
+              <Message key={t.id} turn={t} acts={acts}>
+                {t.help &&
+                i === history.length - 1 &&
+                frame?.target.id === t.help.id &&
+                frame.target.title === t.help.title ? (
+                  <button className="quiet" onClick={() => quiet(t.help!)}>
+                    Suggest less often
+                  </button>
+                ) : undefined}
+              </Message>
+            ))}
+            {queued && (
+              <>
+                <div className="turn You">{queued}</div>
+                <div className="working">
+                  <small className="shimmer">
+                    {active ? "Waiting for a view" : "Starting…"}
+                  </small>
+                </div>
+              </>
+            )}
+            {thinking && agentTurn.current && (
+              <>
+                <Working work={shownWork}>
+                  {!approval && (
+                    <button className="quiet" onClick={detach}>
+                      Run in background
+                    </button>
+                  )}
+                </Working>
+                {shownWork.text && (
+                  <div className="turn writing">
+                    <Answer text={shownWork.text} />
+                  </div>
+                )}
+              </>
+            )}
+            {thinking && !agentTurn.current && (
+              <div className="working">
+                <small className="shimmer">
+                  {screenOff ? "Thinking…" : "Checking the captured view…"}
+                </small>
+              </div>
+            )}
+          </div>
+          {!compact && <Rail turns={history} inside={chat} />}
+          {away && (
+            <button
+              className="to-end"
+              title="Latest"
+              aria-label="Scroll to the latest message"
+              onClick={() => {
+                setAway(false);
+                chat.current?.scrollTo({ top: chat.current.scrollHeight });
+              }}
+            >
+              <ArrowDown />
+            </button>
+          )}
+          {quote && (
+            <button
+              className="quote"
+              style={{ left: quote.x, top: quote.y }}
+              onClick={() => {
+                const lines = quote.text
+                  .slice(0, limit - 60)
+                  .replace(/^/gm, "> ");
+                setQuestion((v) => (v ? v + "\n" : "") + lines + "\n\n");
+                setQuote(undefined);
+                getSelection()?.empty();
+                field.current?.focus();
+              }}
+            >
+              <CornerDownRight />
+              Add to chat
+            </button>
+          )}
+        </div>
+        <div className="dock">
+          <div className="tray">
+            {!compact &&
+              (thinking || background) &&
+              shownWork.plan.some((p) => p.status !== "completed") && (
+                <Plan plan={shownWork.plan} />
+              )}
+            {!!queue.length && (
+              <div className="queue">
+                {held && (
+                  <div className="strip">
+                    <span>Waiting, because you stopped the answer</span>
+                    <button
+                      className="quiet"
+                      onClick={() => setHeldQueue(false)}
+                    >
+                      Continue
+                    </button>
+                  </div>
+                )}
+                {queue.map((w) => (
+                  <div className="strip" key={w.id}>
+                    <CornerDownRight />
+                    <span title={w.text}>{w.text}</span>
+                    <button
+                      className="quiet"
+                      title="Send it now and interrupt"
+                      disabled={!!approval}
+                      onClick={() => {
+                        setQueue((q) => q.filter((o) => o !== w));
+                        void ask(w.text, w.files);
+                      }}
+                    >
+                      Steer
+                    </button>
+                    <button
+                      className="quiet icon"
+                      title="Edit"
+                      aria-label="Edit queued message"
+                      onClick={() => {
+                        setQueue((q) => q.filter((o) => o !== w));
+                        setQuestion((v) =>
+                          [w.text, v].filter(Boolean).join(" "),
+                        );
+                        setAttached((old) => [...w.files, ...old].slice(0, 10));
+                        field.current?.focus();
+                      }}
+                    >
+                      <Pencil />
+                    </button>
+                    <button
+                      className="quiet icon"
+                      title="Remove"
+                      aria-label="Remove queued message"
+                      onClick={() => setQueue((q) => q.filter((o) => o !== w))}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {objective && (
+              <div className="strip goal" title={objective}>
+                <span>
+                  <b>Goal</b> {objective}
+                </span>
+                <button
+                  className="quiet icon"
+                  title="Clear goal"
+                  aria-label="Clear goal"
+                  onClick={() => void ask("Clear my goal")}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+            {background && (
+              <div className="strip">
+                <span>
+                  <b>{plan.conversation}</b> is working in the background.
+                  Questions use local chat.
+                </span>
+                <button className="quiet" onClick={cancelBackground}>
+                  Cancel background task
+                </button>
+              </div>
+            )}
+            {!!slot?.pending.length && !thinking && !background && (
+              <div className="strip">
+                <span>
+                  {slot.pending.length}{" "}
+                  {slot.pending.length === 1 ? "exchange goes" : "exchanges go"}{" "}
+                  to {slot.name} with your next question
+                </span>
+                <button
+                  className="quiet"
+                  onClick={() => {
+                    thread.current?.delivered(slot);
+                    append({
+                      who: "Activity",
+                      text: "Removed queued chat for " + slot.name + ".",
+                    });
+                  }}
+                >
+                  Remove context
+                </button>
+              </div>
+            )}
+            {approval && (
+              <Permission approval={approval} name={plan.conversation} />
+            )}
+            {active && (
+              <TaskBar
+                task={task}
+                inspect={() => setInspectTask(true)}
+                delegate={() =>
+                  delegate(delegatedRequest(question) ?? question)
+                }
+                ready={!busy && !!question.trim()}
+              />
+            )}
+            {run && run.pending !== undefined && !proposal && (
+              <div className="offer">
+                <span>
+                  Missing confirmation · {run.list.steps[run.pending].label}
+                </span>
+                <div>
+                  <button
+                    className="primary"
+                    onClick={() => mark(run.pending!)}
+                  >
+                    Mark done
+                  </button>
+                  <button onClick={() => updateRun(acknowledge(run))}>
+                    Leave open
+                  </button>
+                </div>
+              </div>
+            )}
+            {proposal && (
+              <div className="offer">
+                <span>
+                  {proposal.tool
+                    ? description(proposal.tool) +
+                      (proposal.tool.kind === "fill"
+                        ? " in " + proposal.target.title + " (may auto-save)"
+                        : "")
+                    : proposal.line
+                      ? "Focus and highlight “" + proposal.line + "”"
+                      : "Focus " + proposal.target.app}
+                  ?
+                </span>
+                <div>
+                  <button
+                    className="primary"
+                    disabled={!!proposal.line && lineIndex < 0}
+                    onClick={() => void confirm()}
+                  >
+                    <Check />
+                    Confirm
+                  </button>
+                  <button
+                    onClick={() => {
+                      setProposal(null);
+                      append({
+                        who: "Activity",
+                        text: "Dismissed. No action taken.",
+                      });
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+            {(issue || voice.error || problem) && (
+              <p role="alert">{issue || voice.error || problem}</p>
+            )}
+            {run && run.pending === undefined && view !== "checklist" && (
+              <div className="strip">
+                <span>
+                  <b>
+                    {run.proofs.filter(Boolean).length}/{run.proofs.length}
+                  </b>{" "}
+                  {next < 0 ? "Checklist complete" : run.list.steps[next].label}
+                </span>
+                {!compact && (
+                  <button className="quiet" onClick={() => show("checklist")}>
+                    Open checklist
+                  </button>
+                )}
+              </div>
+            )}
+            {windowSet}
+            {sourcePicker && (
+              <div className="place">
+                {sourcePicker}
+                {!active && (
+                  <div className="source">
+                    <Folder />
+                    <select
+                      aria-label="Current project"
+                      value={book.project}
+                      disabled={busy || voice.busy || !loaded}
+                      onChange={(e) =>
+                        setBook((b) => changeProject(b, e.target.value))
+                      }
+                    >
+                      {book.projects.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <i />
+                <button
+                  type="button"
+                  className="quiet icon"
+                  title={refreshLabel}
+                  aria-label={refreshLabel}
+                  disabled={busy || !!noCapture}
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw />
+                </button>
+                {active && screenOff && target && !compact && (
+                  <button
+                    type="button"
+                    disabled={busy || !readyToWatch}
+                    onClick={() => void start(false)}
+                  >
+                    {paused ? "Resume watching" : "Share window"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <Composer
+            field={field}
+            value={question}
+            set={setQuestion}
+            submit={(other) => void submit(other)}
+            stop={cancel}
+            working={thinking || voice.speaking}
+            disabled={!usable}
+            limit={limit}
+            slash={slash}
+            mentions={mentions}
+            files={attached}
+            setFiles={setAttached}
+            noFiles={noFiles}
+            past={past}
+            placeholder={
+              external || (!active && !target && workspace)
+                ? history.length
+                  ? "Ask for follow-up changes…"
+                  : "Ask " + plan.conversation + " to do anything…"
+                : "Ask Jarvis…"
+            }
+            top={
+              (voice.listening || voice.busy) && (
+                <div className="hearing">
+                  <Orb state={voice.speaking ? "speaking" : "listening"} />
+                  <span>{voice.partial || voiceState}</span>
+                </div>
+              )
+            }
+            left={(choose) => {
+              attach.current = choose;
+              return (
+                !compact && (
+                  <>
+                    <button
+                      type="button"
+                      className="quiet icon"
+                      title="Add files and more"
+                      aria-label="Add files and more"
+                      onClick={(e) => openMenu(e.currentTarget, addItems())}
+                    >
+                      <Plus />
+                    </button>
+                    {rights?.choices && (
+                      <button
+                        type="button"
+                        className="quiet rights"
+                        title={rights.description ?? rights.name}
+                        aria-label={rights.name}
+                        disabled={thinking || busy}
+                        onClick={(e) =>
+                          openMenu(e.currentTarget, [
+                            { heading: rights.name },
+                            ...rights.choices!.map((c) => ({
+                              label: c.name,
+                              on: c.id === rights.value,
+                              run: () => configure(rights.id, c.id),
+                            })),
+                          ])
+                        }
+                      >
+                        <span>
+                          {rights.choices.find((c) => c.id === rights.value)
+                            ?.name ?? rights.name}
+                        </span>
+                        <ChevronDown />
+                      </button>
+                    )}
+                  </>
+                )
+              );
+            }}
+          >
+            <i />
+            {external && agentOptions?.usage && prefs.usage && !compact && (
+              <Usage {...agentOptions.usage} />
+            )}
+            {!compact && (
+              <button
+                type="button"
+                className="quiet agent-open"
+                aria-label="Agent controls"
+                title={tip("agent", "Choose agent and model")}
+                onClick={(e) => pickAgent(e.currentTarget)}
+              >
+                <span>
+                  {plan.conversation}
+                  {external && modelName && <small>{modelName}</small>}
+                </span>
+                <ChevronDown />
+              </button>
+            )}
+            {voice.listening && (
+              <button
+                type="button"
+                className="quiet icon"
+                title={voice.enabled ? "Mute replies" : "Speak replies"}
+                aria-label={voice.enabled ? "Mute replies" : "Speak replies"}
+                onClick={voice.toggleSound}
+              >
+                {voice.enabled ? <Volume2 /> : <VolumeX />}
+              </button>
+            )}
+            {micButton}
+            {(thinking || voice.speaking) && !question && !attached.length ? (
+              <button
+                className="primary send"
+                aria-label="Interrupt"
+                title={"Stop\tEscape"}
+                type="button"
+                onClick={cancel}
+              >
+                <Square fill="currentColor" />
+              </button>
+            ) : active || question.trim() || attached.length ? (
+              <button
+                className="primary send"
+                aria-label="Send"
+                title={
+                  (thinking
+                    ? prefs.followUp === "queue"
+                      ? "Queue"
+                      : "Steer"
+                    : "Send") +
+                  (prefs.send === "mod" ? "\tMod+Enter" : "\tEnter")
+                }
+                disabled={
+                  busy ||
+                  needsFolder ||
+                  !!queued ||
+                  (!question.trim() && !attached.length) ||
+                  (!active && !target && !loaded)
+                }
+              >
+                <ArrowUp />
+              </button>
+            ) : needsFolder ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void chooseFolder(workspace.agent)}
+              >
+                Choose a folder
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || (target ? !readyToWatch : !loaded)}
+                onClick={() => void start(!target)}
+              >
+                {busy
+                  ? "Starting…"
+                  : target
+                    ? "Start watching"
+                    : workspace
+                      ? "Talk to " + plan.conversation
+                      : "Start conversation"}
+              </button>
+            )}
+          </Composer>
+          {(!compact || (watching && route)) && (
+            <div className="foot">
+              <small>{notice}</small>
+              {active && shortcut && !compact && (
+                <small>
+                  <kbd>{keys("Ctrl + Alt + Shift + X")}</kbd> stops everything
                 </small>
               )}
             </div>
-            {!active ? (
-              <div className="picker">
-                <h2>What’s on your mind?</h2>
-                <p>
-                  {workspace
-                    ? "Voice and text go to " +
-                      plan.conversation +
-                      (plan.screenAgent
-                        ? " for this project. When watching, questions include " +
-                          (plan.screen === "auto"
-                            ? "the shared image when supported and recent screen text."
-                            : "screen text only.")
-                        : " for this project. Screen questions use " +
-                          plan.screenLabel +
-                          ".")
-                    : "Talk privately with Jarvis, or share a window for help while you work. You can change what Jarvis sees without starting over."}
-                </p>
-                <label>Capture source</label>
-                <div className="desk-row">
-                  <div className="source">
-                    <AppWindow />
-                    <select
-                      aria-label="Capture source"
-                      value={target}
-                      onChange={(e) => setTarget(e.target.value)}
-                    >
-                      <option value="">Choose a window…</option>
-                      <option value="follow">
-                        Follow the foreground window
-                      </option>
-                      {targets.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.app} · {t.title}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown />
-                  </div>
-                  <button
-                    title="Refresh windows"
-                    aria-label="Refresh windows"
-                    onClick={() => void refresh()}
-                  >
-                    <RefreshCw />
-                  </button>
-                </div>
-                <p className="notice">
-                  {target === "follow"
-                    ? "Every new foreground window may be read, including private content. Switch to a pinned window to limit capture."
-                    : "Everything visible in that window can be read, including new tabs. Shared frames stay in memory until you stop."}
-                </p>
-                <div className="start-options">
-                  <button
-                    className="blue"
-                    disabled={
-                      !target ||
-                      busy ||
-                      voice.busy ||
-                      !!(plan.screenAgent && !workspace?.cwd)
-                    }
-                    onClick={() => void start()}
-                  >
-                    <Monitor />
-                    {busy ? "Starting…" : "Start watching"}
-                  </button>
-                  <button
-                    disabled={
-                      busy || !loaded || !!(workspace && !workspace.cwd)
-                    }
-                    onClick={() => void start(true)}
-                  >
-                    <BookOpen />
-                    {workspace
-                      ? workspace.cwd
-                        ? "Talk to " + plan.conversation
-                        : "Choose folder in settings"
-                      : "Start conversation"}
-                  </button>
-                </div>
-              </div>
-            ) : screenOff ? (
-              <div className="memory-view">
-                <BookOpen />
-                <h2>{book.project}</h2>
-                <p>
-                  {external
-                    ? plan.conversation +
-                      " · " +
-                      external.cwd +
-                      (plan.screenAgent
-                        ? plan.screen === "auto"
-                          ? " · Shared questions include image and recent screen text"
-                          : " · Shared questions include screen text only"
-                        : " · Screen questions use " + plan.screenLabel)
-                    : paused
-                      ? "Capture is paused. Your conversation and checklist are still here."
-                      : "Talk freely or set a goal. Share a window when you want me to see what you’re working on."}
-                </p>
-                {screenOff && (
-                  <div className="desk-row">
-                    <div className="source">
-                      <select
-                        aria-label="Resume source"
-                        value={target}
-                        onChange={(e) => setTarget(e.target.value)}
-                      >
-                        <option value="">Choose a window…</option>
-                        <option value="follow">
-                          Follow the foreground window
-                        </option>
-                        {targets.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.app} · {t.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      aria-label="Refresh sources"
-                      onClick={() => void refresh()}
-                    >
-                      <RefreshCw />
-                    </button>
-                  </div>
-                )}
-                {target === "follow" && (
+          )}
+        </div>
+      </section>
+      {showSide && (
+        <aside
+          className={"side" + (full ? " full" : "")}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            if (full) setFull(false);
+            else if (watching && view !== "screen") show("screen");
+            else hideSide();
+          }}
+        >
+          {!full && (
+            <Resizer panel="side" label="Side panel width" close={hideSide} />
+          )}
+          <header className="bar tabs" data-tauri-drag-region>
+            {watching && (
+              <button
+                className="quiet"
+                aria-pressed={view === "screen"}
+                onClick={() => show("screen")}
+              >
+                Screen
+              </button>
+            )}
+            {!!canChange && (
+              <button
+                className="quiet"
+                aria-label="Changes"
+                aria-pressed={view === "changes"}
+                onClick={() => show("changes")}
+              >
+                Changes
+                <small>{canChange}</small>
+              </button>
+            )}
+            {active && (
+              <button
+                className="quiet"
+                aria-pressed={view === "tasks"}
+                onClick={() => show("tasks")}
+              >
+                Tasks
+              </button>
+            )}
+            {active && loaded && (
+              <button
+                className={"quiet" + (run && gap(run) >= 0 ? " needs" : "")}
+                aria-label="Checklist"
+                aria-pressed={view === "checklist"}
+                onClick={() => show("checklist")}
+              >
+                Checklist
+                {run && (
                   <small>
-                    Every foreground window may be read, including private
-                    content.
+                    {run.proofs.filter(Boolean).length}/{run.proofs.length}
                   </small>
                 )}
-                <div className="desk-row">
-                  {screenOff && (
-                    <button
-                      className="blue"
-                      disabled={busy || !target}
-                      onClick={() => void start(false)}
-                    >
-                      <Play />
-                      {paused ? "Resume watching" : "Share window"}
-                    </button>
-                  )}
-                  {!external && (
-                    <button onClick={() => void ask("Show my notes")}>
-                      Show my notes
-                    </button>
-                  )}
-                  <button onClick={() => setSettings(true)}>
-                    Manage memory
-                  </button>
-                </div>
-                {!paused && (
-                  <div className="notes-preview">
-                    {book.entries
-                      .filter(
-                        (e) =>
-                          e.project === book.project &&
-                          e.kind === "note" &&
-                          !e.until,
-                      )
-                      .slice(0, 4)
-                      .map((e) => (
-                        <article key={e.id}>
-                          <small>
-                            {new Date(e.at).toLocaleDateString()} · {e.source}
-                          </small>
-                          {e.text}
-                        </article>
-                      ))}
-                  </div>
-                )}
-                <small>
-                  {shortcut
-                    ? "Ctrl + Alt + Shift + X ends the session"
-                    : "Use Stop to end the session"}
-                </small>
-              </div>
+              </button>
+            )}
+            <i />
+            <button
+              className="quiet icon"
+              title={full ? "Back beside the chat" : "Full view"}
+              aria-label="Full view"
+              aria-pressed={full}
+              onClick={() => setFull(!full)}
+            >
+              {full ? <Minimize2 /> : <Expand />}
+            </button>
+          </header>
+          <div className="pane">
+            {view === "changes" ? (
+              <ChangesPanel turns={changeSteps} />
+            ) : view === "tasks" ? (
+              <TaskPanel tracker={tasks.current} />
+            ) : view === "checklist" ? (
+              <ChecklistPanel
+                book={book}
+                run={run}
+                mark={mark}
+                undo={(i) => {
+                  const live = currentRun.current;
+                  if (live) {
+                    updateRun(reopen(live, i));
+                    append({
+                      who: "Activity",
+                      text: "Reopened “" + live.list.steps[i].label + "”.",
+                    });
+                  }
+                }}
+                save={(checklists) => setBook((b) => ({ ...b, checklists }))}
+                start={(list) => {
+                  updateRun(list ? begin(list, lastFrame.current) : null);
+                  setPanel(false);
+                }}
+              />
             ) : (
               <>
-                <div className="screencard">
-                  <div className="desk-row">
-                    <AppWindow />
-                    <strong>{frame?.target.title ?? status}</strong>
-                    <small>{frame?.target.app}</small>
-                    {frame && (
-                      <button
-                        className="read-toggle"
-                        aria-pressed={readText}
-                        onClick={() => setReadText(!readText)}
-                      >
-                        {readText ? "Preview" : "Read text"}
-                      </button>
-                    )}
-                  </div>
-                  <div className="screen">
-                    {frame && readText ? (
-                      <section
-                        className="read-view"
-                        aria-label="Recognized text"
-                      >
-                        <small>
-                          {frame.lines.length
-                            ? "Select a line to locate it in the preview."
-                            : "No text detected in this view."}
-                        </small>
-                        {frame.lines.map((line, i) => (
-                          <button
-                            key={i}
-                            onClick={() => {
-                              setPreviewLabel(line.text);
-                              setReadText(false);
-                            }}
-                          >
-                            {line.text}
-                          </button>
-                        ))}
-                      </section>
-                    ) : frame ? (
-                      <div className="photo">
-                        <img
-                          alt="Most recent captured window"
-                          src={"data:image/jpeg;base64," + frame.image}
+                <div className="screen">
+                  {frame && readText ? (
+                    <section className="read-view" aria-label="Recognized text">
+                      <small>
+                        {frame.lines.length
+                          ? "Select a line to find it in the preview."
+                          : missing("text") || "No text in this view."}
+                      </small>
+                      {frame.lines.map((line, i) => (
+                        <button
+                          className="quiet"
+                          key={i}
+                          onClick={() => {
+                            setPreviewLabel(line.text);
+                            setReadText(false);
+                          }}
+                        >
+                          {line.text}
+                        </button>
+                      ))}
+                    </section>
+                  ) : frame ? (
+                    <div className="photo">
+                      <img
+                        alt="Most recent captured window"
+                        onClick={() => setZoom(true)}
+                        src={"data:image/jpeg;base64," + frame.image}
+                      />
+                      {rect && (
+                        <i
+                          style={{
+                            left: rect[0] * 100 + "%",
+                            top: rect[1] * 100 + "%",
+                            width: rect[2] * 100 + "%",
+                            height: rect[3] * 100 + "%",
+                          }}
                         />
-                        {rect && (
-                          <i
-                            style={{
-                              left: rect[0] * 100 + "%",
-                              top: rect[1] * 100 + "%",
-                              width: rect[2] * 100 + "%",
-                              height: rect[3] * 100 + "%",
-                            }}
-                          />
-                        )}
-                      </div>
-                    ) : (
-                      <p>{status}</p>
-                    )}
-                  </div>
-                  <small>
-                    {frame
-                      ? "Last change · " +
-                        new Date(frame.at).toLocaleTimeString() +
-                        " · " +
-                        frame.lines.length +
-                        " lines read"
-                      : "Waiting for a view"}
-                  </small>
+                      )}
+                    </div>
+                  ) : (
+                    <small>Waiting for a view</small>
+                  )}
                 </div>
-                <div className="desk-row">
+                {frame && (
+                  <div className="seen">
+                    <p title={frame.target.title}>{frame.target.title}</p>
+                    <button
+                      className="quiet icon"
+                      title="Enlarge"
+                      aria-label="Enlarge picture"
+                      onClick={() => setZoom(true)}
+                    >
+                      <Expand />
+                    </button>
+                    <button
+                      className="quiet"
+                      aria-pressed={readText}
+                      onClick={() => setReadText(!readText)}
+                    >
+                      {readText ? "Preview" : "Read text"}
+                    </button>
+                    <small>
+                      {frame.target.app} ·{" "}
+                      {new Date(frame.at).toLocaleTimeString()} ·{" "}
+                      {frame.lines.length} lines read
+                    </small>
+                  </div>
+                )}
+                <button className="task-link" onClick={() => show("tasks")}>
+                  <span>
+                    {frame && tasks.current.current
+                      ? "Likely task · " + activityLabel(tasks.current.current)
+                      : readingTask
+                        ? "Reading task…"
+                        : "Recent tasks"}
+                  </span>
+                  <ChevronDown />
+                </button>
+                <form
+                  className="watch"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!watch && phrase.trim().length < 2) return;
+                    setWatch(watch ? "" : phrase.trim());
+                  }}
+                >
+                  <Bell />
+                  <input
+                    maxLength={80}
+                    aria-label="Watch phrase"
+                    placeholder="Watch for text…"
+                    disabled={!!watch}
+                    value={phrase}
+                    onChange={(e) => setPhrase(e.target.value)}
+                  />
                   <button
-                    style={{ flex: 1, minWidth: 0 }}
-                    className="task-link"
-                    onClick={() => setTimeline(true)}
+                    disabled={!watch && (!frame || phrase.trim().length < 2)}
                   >
-                    <History />
-                    <span>
-                      {frame && tasks.current.current
-                        ? "Likely task · " +
-                          activityLabel(tasks.current.current)
-                        : readingTask
-                          ? "Reading task…"
-                          : "Recent tasks"}
-                    </span>
-                    <ChevronDown />
+                    {watch ? "Cancel alert" : "Watch once"}
                   </button>
-                  <label
-                    className="failure-alert"
-                    title="Use the built-in local vision model to interpret the shared view and recent activity"
-                  >
+                </form>
+                <div className="toggles">
+                  <label title="Interprets the shared view and recent activity on this computer">
+                    Local vision
                     <input
                       type="checkbox"
+                      className="switch"
                       checked={visionTasks}
                       onChange={(e) => {
                         setVisionTasks(e.target.checked);
@@ -2014,339 +3870,109 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                           );
                       }}
                     />
-                    Local vision
                   </label>
-                </div>
-                {visionTasks && (
-                  <label className="failure-alert">
+                  {visionTasks && (
+                    <label>
+                      Offer help across apps
+                      <input
+                        type="checkbox"
+                        className="switch"
+                        checked={goalHelp}
+                        onChange={(e) => setGoalHelp(e.target.checked)}
+                      />
+                    </label>
+                  )}
+                  <label>
+                    Alert me to new build, test or deployment failures
                     <input
                       type="checkbox"
-                      checked={goalHelp}
-                      onChange={(e) => setGoalHelp(e.target.checked)}
+                      className="switch"
+                      checked={warnings}
+                      onChange={(event) => setWarnings(event.target.checked)}
                     />
-                    Offer help across apps
                   </label>
-                )}
-                <form
-                  className="watch"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!watch && phrase.trim().length < 2) return;
-                    setWatch(watch ? "" : phrase.trim());
-                  }}
-                >
-                  <Bell />
-                  <input
-                    maxLength={80}
-                    aria-label="Watch phrase"
-                    placeholder="Tell me when this text appears…"
-                    disabled={!!watch}
-                    value={phrase}
-                    onChange={(e) => setPhrase(e.target.value)}
-                  />
-                  <button
-                    disabled={!watch && (!frame || phrase.trim().length < 2)}
-                  >
-                    {watch ? "Cancel alert" : "Watch once"}
-                  </button>
-                </form>
-                <label className="failure-alert">
-                  <input
-                    type="checkbox"
-                    checked={warnings}
-                    onChange={(event) => setWarnings(event.target.checked)}
-                  />
-                  Alert me to new build, test or deployment failures
-                </label>
-                <div className="keyline">
-                  <Keyboard />
-                  {shortcut
-                    ? "Ctrl + Alt + Shift + X stops capture and voice"
-                    : "Use Stop to end the session · shortcut unavailable"}
                 </div>
               </>
             )}
-          </section>
-        )}
-        <section className="companion">
-          <div className="desk-row">
-            <h2>Jarvis</h2>
-            {active && external && !compact && (
-              <button
-                className="agent-open"
-                aria-label="Agent controls"
-                title="Agent models, settings and commands"
-                disabled={thinking || busy}
-                onClick={() => setInspectAgent(true)}
-              >
-                <span>
-                  {model?.choices?.find((c) => c.id === model.value)?.name ??
-                    plan.conversation}
-                </span>
-                <ChevronDown />
-              </button>
-            )}
-            <small>{voiceState}</small>
-            {voice.listening && (
-              <button
-                title={voice.enabled ? "Mute replies" : "Speak replies"}
-                onClick={voice.toggleSound}
-              >
-                {voice.enabled ? <Volume2 /> : <VolumeX />}
-              </button>
-            )}
           </div>
-          {compact && (
-            <small className="live">
-              <Eye />
-              {status} · {frame?.target.app}
-            </small>
-          )}
-          <Orb active={voice.listening || voice.speaking || thinking} />
-          {objective && (
-            <button
-              className="task-link"
-              title={objective}
-              onClick={() => void ask("Clear my goal")}
-            >
-              <span>Goal · {objective}</span>
-              <X />
-              Clear
-            </button>
-          )}
-          <div className="turns" aria-live="polite" ref={chat}>
-            {!history.length && (
-              <div className="greeting">
-                <h2>
-                  {screenOff
-                    ? external
-                      ? "Talk to " + plan.conversation
-                      : "Ask about " + book.project
-                    : active
-                      ? "Ask about your window"
-                      : "Ready when you are"}
-                </h2>
-                <p>
-                  {screenOff
-                    ? external
-                      ? "Ask by voice or text. Your agent can use tools in this project. You can share or pause a window without ending the conversation."
-                      : "Try “My goal is to launch a photography site” and then “Help me plan the first week.”"
-                    : active
-                      ? "Try “What’s changed?” or “Highlight Settings”."
-                      : "Start a conversation or share a window. Your microphone stays off until you turn it on."}
-                </p>
-              </div>
-            )}
-            {history.map((t, i) => (
-              <div key={i} className={"turn " + t.who}>
-                {t.text}
-                {t.source && <small>{t.source}</small>}
-                {t.evidence && (
-                  <details className="prior-evidence">
-                    <summary>Screen sources · {t.evidence.length}</summary>
-                    {t.evidence.map((r, j) => (
-                      <section key={j}>
-                        <b>
-                          {r.app} · {new Date(r.at).toLocaleTimeString()}
-                        </b>
-                        <small>{r.title}</small>
-                        <p>{r.text}</p>
-                      </section>
-                    ))}
-                  </details>
-                )}
-                {t.help &&
-                  i === history.length - 1 &&
-                  frame?.target.id === t.help.id &&
-                  frame.target.title === t.help.title && (
-                    <button
-                      className="less-often"
-                      onClick={() => quiet(t.help!)}
-                    >
-                      Suggest less often
-                    </button>
-                  )}
-              </div>
-            ))}
-            {thinking && (
-              <small>
-                {(agentTurn.current && progress) ||
-                  (screenOff ? "Thinking…" : "Checking the captured view…")}
-              </small>
-            )}
-          </div>
-          {thinking && agentTurn.current && !approval && (
-            <div className="shortcuts">
-              <button onClick={detach}>Run in background</button>
-            </div>
-          )}
-          {background && (
-            <div className="offer">
-              <span>
-                {plan.conversation} in background · Questions use local chat
-              </span>
-              <button onClick={cancelBackground}>Cancel background task</button>
-            </div>
-          )}
-          {!!slot?.pending.length && !thinking && !background && (
-            <div className="offer">
-              <span>
-                {slot.pending.length}{" "}
-                {slot.pending.length === 1 ? "exchange" : "exchanges"} queued
-                for {slot.name}
-              </span>
-              <button
-                onClick={() => {
-                  thread.current?.delivered(slot);
-                  append({
-                    who: "Activity",
-                    text: "Removed queued chat for " + slot.name + ".",
-                  });
-                }}
-              >
-                Remove context
-              </button>
-            </div>
-          )}
-          {approval && (
-            <Permission approval={approval} name={plan.conversation} />
-          )}
-          {active && (
-            <TaskBar
-              task={task}
-              inspect={() => setInspectTask(true)}
-              delegate={() => delegate(delegatedRequest(question) ?? question)}
-              ready={!busy && !!question.trim()}
-            />
-          )}
-          {run && run.pending !== undefined && !proposal && (
-            <div className="offer">
-              <span>
-                Missing confirmation · {run.list.steps[run.pending].label}
-              </span>
-              <div className="desk-row">
-                <button onClick={() => mark(run.pending!)}>
-                  <Check />
-                  Mark done
-                </button>
-                <button onClick={() => updateRun(acknowledge(run))}>
-                  Leave open
-                </button>
-              </div>
-            </div>
-          )}
-          {proposal && (
-            <div className="offer">
-              <span>
-                {proposal.tool
-                  ? description(proposal.tool) +
-                    (proposal.tool.kind === "fill"
-                      ? " in " + proposal.target.title + " (may auto-save)"
-                      : "")
-                  : proposal.line
-                    ? "Focus and highlight “" + proposal.line + "”"
-                    : "Focus " + proposal.target.app}
-                ?
-              </span>
-              <div className="desk-row">
-                <button
-                  disabled={!!proposal.line && lineIndex < 0}
-                  onClick={() => void confirm()}
-                >
-                  <Check />
-                  Confirm
-                </button>
-                <button
-                  onClick={() => {
-                    setProposal(null);
-                    append({
-                      who: "Activity",
-                      text: "Dismissed. No action taken.",
-                    });
-                  }}
-                >
-                  <X />
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          )}
-          {(issue || voice.error || problem) && (
-            <p role="alert">{issue || voice.error || problem}</p>
-          )}
-          {active && !compact && screenOff && !external && (
-            <div className="shortcuts">
-              <button onClick={() => void ask("Where did we leave off?")}>
-                Where did we leave off?
-              </button>
-            </div>
-          )}
-          {active && !compact && !screenOff && run?.pending === undefined && (
-            <div className="shortcuts">
-              <button
-                disabled={!ready}
-                onClick={() => void ask("What is on my screen?")}
-              >
-                <ScanLine />
-                Summarize
-              </button>
-              <button
-                disabled={!ready}
-                onClick={() => void ask("Focus this window")}
-              >
-                <Focus />
-                Focus
-              </button>
-            </div>
-          )}
-          <form
-            className="composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void ask(question);
-            }}
-          >
-            <button
-              type="button"
-              className={voice.listening ? "hot" : ""}
-              title={voice.listening ? "Stop microphone" : "Start microphone"}
-              aria-label={
-                voice.listening ? "Stop microphone" : "Start microphone"
-              }
-              disabled={!active || voice.busy}
-              onClick={() =>
-                void voice.toggleMic().catch((e) => setIssue(errorMessage(e)))
-              }
-            >
-              {voice.listening ? <MicOff /> : <Mic />}
-            </button>
-            <input
-              disabled={!active}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              maxLength={350}
-              aria-label="Ask Jarvis"
-              placeholder={
-                voice.partial ||
-                (external ? "Ask " + plan.conversation + "…" : "Ask Jarvis…")
-              }
-            />
-            {(thinking || voice.speaking) && !question ? (
-              <button aria-label="Interrupt" type="button" onClick={cancel}>
-                <Square />
-              </button>
-            ) : (
-              <button
-                className="blue"
-                aria-label="Send"
-                disabled={busy || !active || !question.trim()}
-              >
-                <ArrowUp />
-              </button>
-            )}
-          </form>
-        </section>
-      </div>
+        </aside>
+      )}
     </main>
+  );
+}
+
+// The picture on its own, as large as the window allows.
+function Zoom({
+  src,
+  title,
+  close,
+}: {
+  src: string;
+  title: string;
+  close: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current!.showModal(), []);
+  return (
+    <dialog
+      className="zoom"
+      ref={ref}
+      aria-label={title}
+      onClose={close}
+      onClick={() => ref.current!.close()}
+    >
+      <img alt={title} src={src} />
+    </dialog>
+  );
+}
+function Usage({ used, size }: { used: number; size: number }) {
+  const part = size ? Math.min(1, used / size) : 0;
+  const k = (n: number) => (n < 1000 ? n : Math.round(n / 1000) + "k");
+  const text =
+    Math.round(part * 100) +
+    "% of its memory used · " +
+    k(used) +
+    " of " +
+    k(size);
+  return (
+    <span className="usage" role="img" aria-label={text} title={text}>
+      <svg viewBox="0 0 16 16" className={part > 0.85 ? "high" : ""}>
+        <circle cx="8" cy="8" r="6" />
+        <circle
+          cx="8"
+          cy="8"
+          r="6"
+          pathLength="100"
+          strokeDasharray={part * 100 + " 100"}
+        />
+      </svg>
+    </span>
+  );
+}
+// A mark for each of your questions, to jump between in a long chat.
+function Rail({
+  turns,
+  inside,
+}: {
+  turns: Turn[];
+  inside: React.RefObject<HTMLElement | null>;
+}) {
+  const mine = turns.filter((t) => t.who === "You");
+  if (mine.length < 3) return null;
+  return (
+    <nav className="rail" aria-label="Your messages">
+      {mine.slice(-30).map((t) => (
+        <button
+          key={t.id}
+          title={titleOf(t.text)}
+          aria-label={"Go to: " + titleOf(t.text)}
+          onClick={() =>
+            inside.current
+              ?.querySelector(`[data-turn="${t.id}"]`)
+              ?.scrollIntoView({ block: "start" })
+          }
+        />
+      ))}
+    </nav>
   );
 }

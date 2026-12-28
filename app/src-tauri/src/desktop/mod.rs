@@ -140,7 +140,7 @@ pub fn desktop_compact(
             .map_err(message)?;
         return window.set_always_on_top(true).map_err(message);
     }
-    let (width, height) = if compact { (385., 540.) } else { (1100., 760.) };
+    let (width, height) = if compact { (385., 540.) } else { (1280., 820.) };
     window
         .set_min_size(Some(tauri::LogicalSize::new(
             if compact { 350. } else { 860. },

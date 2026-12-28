@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { SendHorizontal, Square, SlidersHorizontal } from "lucide-react";
 import { errorMessage } from "../bridge";
+import { osName } from "../platform";
+import { Group, Row } from "./Settings";
 import { openAgent } from "./agentTransport";
 import {
   agents,
@@ -38,9 +40,7 @@ export function ExecutorSettings({
       void invoke("desktop_agent_discover", { agent: executor.agent })
         .then(() => {
           if (!stale)
-            setStatus(
-              "Adapter found · Tools and sign-in depend on the session.",
-            );
+            setStatus("Ready. Say “Delegate” and what you want done.");
         })
         .catch((e) => {
           if (!stale) setStatus(errorMessage(e));
@@ -56,100 +56,105 @@ export function ExecutorSettings({
       update({ executors: chooseExecutor(book, executor.agent, patch) });
   };
   return (
-    <>
-      <h3>Task agent</h3>
-      <select
-        aria-label="Task agent"
-        disabled={locked}
-        value={executor?.agent ?? ""}
-        onChange={(e) =>
-          update({
-            executors: chooseExecutor(book, e.target.value as AgentId | ""),
-          })
+    <Group title="Task agent">
+      <Row
+        label="Works on tasks while you keep talking"
+        hint={
+          executor
+            ? error || status || "Say “Delegate” and what you want done."
+            : "A second agent with its own session, tools and permissions."
         }
       >
-        <option value="">No separate agent</option>
-        {Object.entries(agents).map(([id, a]) => (
-          <option key={id} value={id}>
-            {a.name}
-          </option>
-        ))}
-      </select>
-      {executor ? (
+        <select
+          aria-label="Task agent"
+          disabled={locked}
+          value={executor?.agent ?? ""}
+          onChange={(e) =>
+            update({
+              executors: chooseExecutor(book, e.target.value as AgentId | ""),
+            })
+          }
+        >
+          <option value="">No separate agent</option>
+          {Object.entries(agents).map(([id, a]) => (
+            <option key={id} value={id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {executor && (
         <>
-          <small>
-            Say “Delegate” followed by a request, or use the task button.{" "}
-            {taskName} works in a separate session with its own tools,
-            permissions and memory. Your chat stays available.
-          </small>
-          <button
-            type="button"
-            disabled={locked}
-            onClick={async () => {
-              try {
-                const cwd = await open({
-                  directory: true,
-                  multiple: false,
-                  title: "Task working folder",
-                });
-                if (cwd) {
-                  change({ cwd });
-                  setError("");
-                }
-              } catch (e) {
-                setError(errorMessage(e));
-              }
-            }}
+          <Row
+            label="Task folder"
+            hint={executor.cwd || "Choose one before you delegate."}
           >
-            {executor.cwd ? "Change task folder" : "Choose task folder"}
-          </button>
-          <small style={{ overflowWrap: "anywhere" }}>
-            {executor.cwd || "Choose a working folder before delegating."}
-          </small>
-          <select
-            aria-label="Task screen access"
-            disabled={locked}
-            value={executor.screen ?? "provider"}
-            onChange={(e) =>
-              change({ screen: e.target.value as Workspace["screen"] })
+            <button
+              type="button"
+              disabled={locked}
+              onClick={async () => {
+                try {
+                  const cwd = await open({
+                    directory: true,
+                    multiple: false,
+                    title: "Task working folder",
+                  });
+                  if (cwd) {
+                    change({ cwd });
+                    setError("");
+                  }
+                } catch (e) {
+                  setError(errorMessage(e));
+                }
+              }}
+            >
+              {executor.cwd ? "Change task folder" : "Choose task folder"}
+            </button>
+          </Row>
+          <Row
+            label="What the task agent sees"
+            hint={
+              executor.screen === "text" || executor.screen === "auto"
+                ? "While you share, each task includes the current view and recent screen text."
+                : "Only your request. Your chat and notes stay out."
             }
           >
-            <option value="provider">Request only · no screen</option>
-            <option value="text">Include screen text</option>
-            <option value="auto">
-              Include screen text and image when supported
-            </option>
-          </select>
-          <small>
-            {executor.screen === "text" || executor.screen === "auto"
-              ? "While sharing, each task includes the current view and recent screen text. Pause to exclude new evidence."
-              : "Only your task request goes to this session. FastTalk leaves your chat and notebook out."}
-          </small>
-          <label>
+            <select
+              aria-label="Task screen access"
+              disabled={locked}
+              value={executor.screen ?? "provider"}
+              onChange={(e) =>
+                change({ screen: e.target.value as Workspace["screen"] })
+              }
+            >
+              <option value="provider">Request only</option>
+              <option value="text">Include screen text</option>
+              <option value="auto">Include text and image</option>
+            </select>
+          </Row>
+          <Row
+            label={
+              "Route " +
+              osName +
+              " action requests to " +
+              taskName +
+              " while sharing"
+            }
+            hint="Opening, searching and filling then follow the agent’s own permissions. It may lack desktop tools."
+          >
             <input
               disabled={locked}
               type="checkbox"
+              className="switch"
               checked={executor.actions === "agent"}
               onChange={(e) =>
                 change({ actions: e.target.checked ? "agent" : "desktop" })
               }
             />
-            Route Windows action requests to {taskName} while sharing
-          </label>
-          <small>
-            When selected, the task agent handles open, navigation, search and
-            fill requests using its own permissions. The agent may lack desktop
-            tools.
-          </small>
-          <small role="status">{error || status}</small>
+          </Row>
         </>
-      ) : (
-        <small>
-          Choose a separate agent for tasks while keeping your current
-          conversation.
-        </small>
       )}
-    </>
+    </Group>
   );
 }
 
@@ -315,8 +320,9 @@ export function TaskBar({
   if (!name) return null;
   if (!request)
     return (
-      <div className="shortcuts">
+      <div className="delegate">
         <button
+          className="quiet"
           disabled={!ready}
           onClick={delegate}
           title="Send the draft as a separate task"
@@ -325,6 +331,7 @@ export function TaskBar({
           Delegate to {name}
         </button>
         <button
+          className="quiet icon"
           aria-label="Task controls"
           title="Task models, settings and commands"
           onClick={inspect}
@@ -335,11 +342,12 @@ export function TaskBar({
     );
   return (
     <>
-      <div className="desk-row task-progress" role="status">
+      <div className="strip" role="status">
         <span title={request}>
           <b>{name}</b> · {task.update || request}
         </span>
         <button
+          className="quiet icon"
           onClick={task.cancel}
           aria-label="Cancel delegated task"
           title="Cancel delegated task"
@@ -364,13 +372,19 @@ export function Permission({
       <span>
         <b>{name}</b> · {approval.title}
       </span>
-      <div className="desk-row">
+      <div>
         {approval.options.map((o) => (
-          <button key={o.optionId} onClick={() => approval.choose(o.optionId)}>
+          <button
+            key={o.optionId}
+            className={o.kind === "allow_once" ? "primary" : ""}
+            onClick={() => approval.choose(o.optionId)}
+          >
             {o.name}
           </button>
         ))}
-        <button onClick={() => approval.choose()}>Cancel request</button>
+        <button className="quiet" onClick={() => approval.choose()}>
+          Cancel request
+        </button>
       </div>
     </div>
   );

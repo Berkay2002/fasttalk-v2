@@ -4,7 +4,7 @@ The same app and commands run on all three systems. What differs is which part o
 
 Windows and Linux have been run. The macOS code compiles and passes the linter, but has not been run on a Mac yet. The [Mac checklist](#mac-checklist) lists what has to be tried first.
 
-| Feature | Windows | Linux | macOS 13 or later |
+| Feature | Windows | Linux | macOS 14 or later |
 | --- | --- | --- | --- |
 | Share one window | Windows Graphics Capture | X11 Composite | Quartz window capture |
 | Read text | Windows OCR | Tesseract, installed separately | Apple Vision |

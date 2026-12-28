@@ -137,7 +137,7 @@ fn text() -> Probe {
 #[cfg(target_os = "macos")]
 fn text() -> Probe {
     if os::languages().is_empty() {
-        return Err("Text recognition needs macOS 13 or newer. Update macOS.".into());
+        return Err("Text recognition needs macOS 14 or newer. Update macOS.".into());
     }
     Ok("Apple Vision reads the text in a shared window.".into())
 }

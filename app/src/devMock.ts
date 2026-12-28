@@ -1,6 +1,7 @@
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { desktopCommand, installDesktop } from "./devDesktop";
 import {
   initialSnapshot,
   type AudioStatus,
@@ -98,6 +99,7 @@ const runtimeProfiles: RuntimeProfileOption[] = [
 ];
 
 export function installDevMock() {
+  if (new URLSearchParams(location.search).get("mock") === "desktop") installDesktop();
   let snapshot: EngineSnapshot = structuredClone(initialSnapshot);
   let runtime = runtimeState("stopped");
   let audio: AudioStatus | null = null;
@@ -208,6 +210,9 @@ export function installDevMock() {
             runtime = runtimeState("ready");
           }, 800);
           return structuredClone(runtime);
+        case "desktop_voice":
+          runtime = runtimeState("ready");
+          return null;
         case "runtime_cancel_start":
           return null;
         case "runtime_stop":
@@ -264,7 +269,7 @@ export function installDevMock() {
           await publish();
           return structuredClone(snapshot);
         default:
-          throw new Error(`Unhandled FastTalk preview command: ${command}`);
+          return desktopCommand(command, args);
       }
     },
     { shouldMockEvents: true },

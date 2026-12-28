@@ -1,3 +1,4 @@
+import type { Attachment } from "./attachments.ts";
 import type { Exchange } from "./thread.ts";
 import type { Frame } from "./desktopPolicy.ts";
 import { sensitive, terms, recall, candidates, type Book } from "./memory.ts";
@@ -14,6 +15,7 @@ export type Evidence = {
 export type AgentTurn = {
   handoff?: Exchange[];
   question: string;
+  files?: Attachment[];
   evidence?: Evidence;
   knowledge?: { source: string; items: string[] };
 };

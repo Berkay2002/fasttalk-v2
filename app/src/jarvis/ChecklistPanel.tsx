@@ -1,12 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  ChevronRight,
-  ListChecks,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronRight, RotateCcw, Trash2 } from "lucide-react";
 import {
   gap,
   nextStep,
@@ -19,31 +12,18 @@ import { sensitive, type Book } from "./memory.ts";
 type Props = {
   run: Run | null;
   book: Book;
-  close: () => void;
   start: (list: Checklist | null) => void;
   mark: (i: number) => void;
   undo: (i: number) => void;
   save: (lists: Checklist[]) => void;
 };
-export function ChecklistPanel({
-  run,
-  book,
-  close,
-  start,
-  mark,
-  undo,
-  save,
-}: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function ChecklistPanel({ run, book, start, mark, undo, save }: Props) {
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [store, setStore] = useState(false);
   const [error, setError] = useState("");
   const [remove, setRemove] = useState("");
   const [reset, setReset] = useState(false);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const saved = book.checklists.filter((l) => l.project === book.project);
   const open = (list: Checklist) => {
     setName(list.name);
@@ -83,19 +63,12 @@ export function ChecklistPanel({
     store &&
     saved.some((l) => l.name.toLowerCase() === name.trim().toLowerCase());
   return (
-    <dialog ref={dialog} onCancel={close} className="steps-dialog">
-      <div className="desk-row">
-        <ListChecks />
-        <h2>{run ? run.list.name : "New checklist"}</h2>
-        <button aria-label="Close checklist" onClick={close}>
-          <X />
-        </button>
-      </div>
+    <div className="steps">
       {run ? (
         <>
           <p>
-            {run.proofs.filter(Boolean).length} of {run.proofs.length} complete
-            · {book.project}
+            <b>{run.list.name}</b> · {run.proofs.filter(Boolean).length} of{" "}
+            {run.proofs.length} complete
           </p>
           <ol>
             {run.list.steps.map((s, i) => {
@@ -119,7 +92,11 @@ export function ChecklistPanel({
                     </small>
                     {proof?.title && <small>{proof.title}</small>}
                   </div>
-                  {proof && <button onClick={() => undo(i)}>Reopen</button>}
+                  {proof && (
+                    <button className="quiet" onClick={() => undo(i)}>
+                      Reopen
+                    </button>
+                  )}
                   {!proof && i === nextStep(run) && (
                     <button onClick={() => mark(i)}>Mark done</button>
                   )}
@@ -143,19 +120,21 @@ export function ChecklistPanel({
       ) : (
         <>
           <p>
-            List the status messages you expect to see, one per line. FastTalk
-            checks for new matches in order and asks once if a step looks
-            missing.
+            FastTalk ticks a step when its text appears on screen, and asks once
+            if one looks skipped.
           </p>
           {saved.length > 0 && (
             <div className="saved-lists">
               {saved.map((l) => (
-                <div key={l.name} className="desk-row">
-                  <button onClick={() => open(l)}>
+                <div key={l.name}>
+                  <button className="quiet" onClick={() => open(l)}>
                     {l.name}
                     <ChevronRight />
                   </button>
                   <button
+                    className={
+                      "quiet " + (remove === l.name ? "danger" : "icon")
+                    }
                     aria-label={"Delete " + l.name}
                     onClick={() => {
                       if (remove === l.name) {
@@ -194,10 +173,9 @@ export function ChecklistPanel({
             />
           </label>
           <small>
-            Use “Step name | exact line of text” or just a phrase. Text already
-            visible at the start is ignored. You can also mark steps yourself.
+            One step per line: a name, then the exact text to wait for.
           </small>
-          <label className="failure-alert">
+          <label className="check">
             <input
               type="checkbox"
               checked={store}
@@ -208,44 +186,12 @@ export function ChecklistPanel({
           {error && <p role="alert">{error}</p>}
           <footer>
             <button onClick={close}>Cancel</button>
-            <button className="blue" onClick={submit}>
+            <button className="primary" onClick={submit}>
               {updating ? "Replace and start" : "Start checklist"}
             </button>
           </footer>
         </>
       )}
-    </dialog>
-  );
-}
-
-export function ProgressButton({
-  run,
-  open,
-}: {
-  run: Run | null;
-  open: () => void;
-}) {
-  const next = run ? nextStep(run) : -1;
-  return (
-    <button
-      aria-label="Checklist"
-      title="Checklist"
-      className={
-        "progress-link" + (run && gap(run) >= 0 ? " needs-review" : "")
-      }
-      onClick={open}
-    >
-      <ListChecks />
-      {run ? (
-        <>
-          <span>
-            {run.proofs.filter(Boolean).length}/{run.proofs.length} ·{" "}
-            {next < 0 ? "Complete" : run.list.steps[next].label}
-          </span>
-        </>
-      ) : (
-        "Checklist"
-      )}
-    </button>
+    </div>
   );
 }

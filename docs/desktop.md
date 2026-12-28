@@ -7,17 +7,17 @@ Launch with --secondary to open on the first non-primary monitor when available.
 Open **FastTalk Desktop** from the Start menu or desktop. The picker enumerates visible window titles. Screen capture and the microphone start off.
 
 1. Choose one window and press **Start watching**. You can cover the window with another app. Minimizing it pauses capture. A pinned browser window includes changes of tab.
-2. Check the preview and the time of the last change. **Compact** keeps the conversation on top of your work. **Floating orb** reduces it to voice, expand and stop controls. **Hide in tray** keeps the current session active. Click the tray icon to restore the window, or right-click it to stop capture or quit. **Expand** brings the preview back.
+2. Check the preview and the time of the last change. **Keep on top** shrinks the conversation to a small window above your work. **Floating orb** reduces it to voice, expand and stop controls. **Hide in tray**, at the bottom of the sidebar, keeps the current session active. Click the tray icon to restore the window, or right-click it to stop capture or quit. **Expand** brings the preview back.
 3. Type a question or enable the microphone for English speech recognition and spoken replies. The first turn can take several seconds while the workers load. Interrupt a reply by speaking or pressing the square button. Use headphones to limit echo.
 4. Choose **Stop** to clear the session and stop the native workers. The global shortcut **Ctrl + Alt + Shift + X** works when registered. If another program owns the shortcut, FastTalk shows a warning. Turning off the microphone alone leaves vision running.
 
-Open [Thread sessions](agents.md#switch-sessions-in-one-thread) with the agent name in the header. Screens and voice stay available when you switch. The separate task agent can continue to work.
+Open [Thread sessions](agents.md#switch-sessions-in-one-thread) with the agent’s name above the conversation. Screens and voice stay available when you switch. The separate task agent can continue to work.
 
 Try “How many trees were in the earlier order?” after switching apps or pausing capture. Expand **Screen sources** to see earlier text supplied to local vision, or the current and earlier text supplied to an agent. The app, title and capture time identify the source. These excerpts show what the model received. They can contain OCR mistakes and do not prove the answer was correct. Agent screenshots are kept out of this transcript view. FastTalk keeps up to 24 recent text observations in memory for up to 30 minutes of recall and selects at most three for a question. Pausing discards the live view. Previous evidence in the conversation remains until Stop.
 
 You can ask local chat about a recently observed detail in your own words. For example, “When is my car repair?” can match a line about a vehicle mechanic. The desktop uses its existing on-device embedding model to rank recent text lines. Strong word matches can still work if the model is missing. This automatic lookup stays local. It does not attach earlier text to a paused agent, call the notebook's remote embedding provider or populate the agent’s long-term memory.
 
-**Follow the foreground window** can see any eligible app you switch to. When FastTalk itself has focus it holds the last view so you can type about it. Prefer pinning a specific window when working near sensitive content.
+**Follow the front window** can see any eligible app you switch to. When FastTalk itself has focus it holds the last view so you can type about it. Prefer pinning a specific window when working near sensitive content.
 
 | Try saying or typing | What happens |
 | --- | --- |
@@ -35,11 +35,11 @@ You can ask local chat about a recently observed detail in your own words. For e
 | “Fill City with Stockholm” | Offers to fill a single empty, enabled, non-password edit control named City. It checks the view, requires a unique accessible match and reads the value back. The target app may auto-save. |
 | “Stop watching” | Ends capture, voice and the live session. |
 
-Enable the failure checkbox to hear about newly visible English status lines such as “Build failed” and “Tests failed”. The rule checks successive observations of the same window and title. It suppresses repeated alerts for a minute and yields to questions, speech and pending confirmations. It can miss transient or differently worded messages. It cannot infer the steps of an unknown application. The [workflow lab](evaluation.md) tests graph-based decisions separately.
+Turn on **Alert me to new build, test or deployment failures** to hear about newly visible English status lines such as “Build failed” and “Tests failed”. The rule checks successive observations of the same window and title. It suppresses repeated alerts for a minute and yields to questions, speech and pending confirmations. It can miss transient or differently worded messages. It cannot infer the steps of an unknown application. The [workflow lab](evaluation.md) tests graph-based decisions separately.
 
 ## Follow a goal across apps
 
-With **Local vision** enabled, turn on **Offer help across apps** for this session. Use foreground following or pause, refresh the list of sources, select another window and resume. Ask “What am I trying to accomplish?” to hear the inferred goal and evidence from recent apps. Open the task strip to see the observations behind it.
+With **Local vision** enabled, turn on **Offer help across apps** for this session. Use foreground following or pause, refresh the list of sources, select another window and resume. Ask “What am I trying to accomplish?” to hear the inferred goal and evidence from recent apps. Open **Likely task** to see the observations behind it.
 
 FastTalk uses a sequence of up to twelve observations and shares up to five recent summaries with the built-in model. A related view can continue a goal across applications. A new unrelated goal or 30 minutes without a fresh observation ends that chain. Stop clears the session. Visual goal summaries remain in memory.
 
@@ -49,11 +49,11 @@ When two related apps show conflicting numbers under the same label and unit, Fa
 
 As you work, open **Likely task** or **Recent tasks** below the preview. Ask “What task am I working on?”, “What did I switch from?” or “Summarize my session”. The timeline keeps the last 12 recognized tasks in the session. It shows the last matching phrase, window title, apps and start time. Switch on **Save window titles, app changes and task labels** to include inferred labels with saved window changes.
 
-**Local vision** is enabled during capture by default. The bundled model reads a changed view after a short settling period, at most once every ten seconds. It receives up to five recent observations for the active goal. A suggested label must cite text found in the current title or OCR. This checks the quote, not the inferred intent. Screens with detected sensitive fields skip background inference. The model runs locally even when a different question provider is selected. It may increase GPU use and question latency. Uncheck Local vision for rules alone. Switching modes clears the task timeline.
+**Local vision** is enabled during capture by default. The bundled model reads a changed view after a short settling period, at most once every ten seconds. It receives up to five recent observations for the active goal. A suggested label must cite text found in the current title or OCR. This checks the quote, not the inferred intent. Screens with detected sensitive fields skip background inference. The model runs locally even when a different question provider is selected. It may increase GPU use and question latency. Turn off Local vision for rules alone. Switching modes clears the task timeline.
 
 Fallback rules cover work like reviewing code, editing photos, preparing releases and handling invoices. A title match has extra weight. A shared ticket such as `APP-104` can link observations across apps in foreground mode. Without a ticket, adjacent observations of the same task type are grouped. A gap of 15 minutes between observations starts a new group. This can merge unrelated work or miss ambiguous views. It cannot verify completion.
 
-Add rules under **Settings and memory → Task recognition**. Each line contains a label, a vertical bar and up to eight comma-separated phrases. Choose **Apply rules**. A new match takes effect on the next changed view. Clear the rules and apply again to use only the defaults. Rules are literal text and cannot run commands.
+Add rules under **Settings → Suggestions → Task recognition**. Each line contains a label, a vertical bar and up to eight comma-separated phrases. Choose **Apply rules**. A new match takes effect on the next changed view. Clear the rules and apply again to use only the defaults. Rules are literal text and cannot run commands.
 
 ```text
 Photo delivery | export catalog, send gallery
@@ -73,7 +73,7 @@ Publish | Deployment complete
 - **Read text** shows the lines Windows recognized in the latest capture. Select a line to locate it in the preview. Use a distinct status line for each step. A standalone phrase can serve as both label and match.
 - Enter up to 16 steps. Select **Save this checklist** to keep the template in the current project's encrypted notebook. Progress, evidence and manual marks are session-only. Open a saved template to edit or reuse it. Saving with the same name replaces that project's template.
 - Choose **Start checklist**. The first readable view is a baseline. Each newly appearing whole line can complete one step, ignoring case and punctuation. This works best with stable status messages. A transient banner can disappear between captures, and a match only establishes that text appeared.
-- Ask “What’s left?” or “What was my last step?” for a local answer. Open the progress button to inspect the time, application and title of each observation. **Mark done** records your confirmation. **Reopen** undoes a match without changing the other app.
+- Ask “What’s left?” or “What was my last step?” for a local answer. Open **Checklist** to inspect the time, application and title of each observation. **Mark done** records your confirmation. **Reopen** undoes a match without changing the other app.
 - If a later confirmation appears first, FastTalk asks about the earliest gap once. When you are typing or speaking, it puts the question in Activity silently. Choose **Leave open** or say “Mark the current step done”. A later observation can close a gap. A checklist never runs desktop actions.
 
 ## Pause or use memory alone
@@ -88,13 +88,13 @@ Say “My goal is to plan a greenhouse” to set a session priority. Ask “What
 
 ## Settings and memory
 
-Use the gear in the full window. Choose a project before starting. Startup, the microphone, history collection and optional services are off by default. The Start in tray option registers this copy of FastTalk for the current Windows user.
+Open **Settings** at the bottom of the sidebar. Choose a project before starting. Startup, the microphone, history collection and optional services are off by default. **Start hidden at sign-in** registers this copy of FastTalk for the current Windows user.
 
 - **Open mic** accepts each utterance. **Push to talk** starts with muted input and unmutes while you hold **Ctrl + Alt + Space** in any app. **Wake phrase** runs local recognition continuously while enabled. Say “Jarvis, what changed?” in one utterance. This is a transcript filter, so recognition errors can trigger or miss requests. It is not a low-power hardware wake detector.
 - **Suggest help with errors and stalls** watches for persistent error messages and missing required inputs, with a shorter delay for a repeated problem or recent return to a task. It stays silent during normal inactivity. The detector uses English text patterns and cooldowns. It cannot reliably establish whether someone is stuck.
 - **Suggest less often** or a prompt reply of “No thanks” quiets a suggestion category for this project and app. The cooldown grows from one hour to one day to one week. The notebook keeps the app name, category, count and expiry. **Reset feedback** restores the category. Requested phrase watches, explicit failure alerts and checklist questions have their own rules.
 - **Preview Markdown note** reads one local UTF-8 Markdown file up to 64 KB. Select a paragraph or list item and choose **Save excerpt** to copy it and the file name into the current project. Excerpts over 650 characters, front matter, fenced code and likely sensitive text are skipped. Review the preview for private information. Changes to the original file do not sync.
-- **Project memory** keeps explicit notes separate from optional saved free-form questions, model answers and app changes. Notes such as “Release = Monday” supersede the earlier value for the same key. The earlier version remains searchable with “previously”. Search, edit or forget individual items in settings. End the session before switching projects or erasing the notebook.
+- **Memory** keeps explicit notes separate from optional saved free-form questions, model answers and app changes. Notes such as “Release = Monday” supersede the earlier value for the same key. The earlier version remains searchable with “previously”. Search, edit or forget individual items in settings. End the session before switching projects or erasing the notebook.
 - The notebook uses Windows DPAPI in `%LOCALAPPDATA%\com.fasttalk.app\companion.dpapi`. It retains up to 80 current notes, 20 older versions, 70 conversations and 60 window changes across projects. Search combines local English embeddings, keyword rarity, identifier matches and recency. A missing model falls back to keyword search. Response preferences are global. The built-in vision model can receive a few relevant entries. Treat saved titles and chat as potentially sensitive. Erasing memory does not revoke startup or delete data held by external services.
 - [Provider settings](providers.md) cover local inference, remote APIs, Codex CLI, embedding services, Piper and Hindsight.
 

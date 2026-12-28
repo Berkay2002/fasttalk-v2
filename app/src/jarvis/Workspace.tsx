@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowUp,
   ArrowRight,
-  AudioLines,
   Check,
-  ChevronDown,
   Download,
   FileText,
   History,
@@ -36,8 +35,6 @@ import {
 } from "./ledger.ts";
 import { desktop, useVoice } from "./voice";
 import { Orb } from "./Orb";
-import "@fontsource-variable/manrope/index.css";
-import "@fontsource-variable/jetbrains-mono/index.css";
 import "./workspace.css";
 
 const prompts = [
@@ -69,7 +66,9 @@ function report(times: number[]) {
 export default function Workspace({
   setup,
   hidden,
+  back,
 }: {
+  back?: () => void;
   setup: () => void;
   hidden: boolean;
 }) {
@@ -241,94 +240,89 @@ export default function Workspace({
   const exportLog = () => download({ ledger, lines, voiceStartMs: timing });
   return (
     <div className="ft">
-      <header className="top">
-        <div className="wrap">
-          <div className="brand">
-            <AudioLines strokeWidth={2.6} />
-            FastTalk
-          </div>
-          <nav>
-            <button
-              aria-pressed={tab === "work"}
-              onClick={() => setTab("work")}
-            >
-              <LayoutGrid />
-              Workspace
-            </button>
-            <button aria-pressed={tab === "log"} onClick={() => setTab("log")}>
-              <History />
-              Session log
-            </button>
-          </nav>
-          <button className="settings" onClick={() => setHelp(true)}>
-            <Settings2 />
-            Voice settings
+      <header className="bar" data-tauri-drag-region>
+        {back ? (
+          <button className="quiet" onClick={back}>
+            <ArrowLeft />
+            Desktop
           </button>
-        </div>
+        ) : (
+          <>
+            <Orb state="idle" />
+            <strong data-tauri-drag-region>FastTalk</strong>
+          </>
+        )}
+        <nav>
+          <button
+            className="quiet"
+            aria-pressed={tab === "work"}
+            onClick={() => setTab("work")}
+          >
+            <LayoutGrid />
+            Workspace
+          </button>
+          <button
+            className="quiet"
+            aria-pressed={tab === "log"}
+            onClick={() => setTab("log")}
+          >
+            <History />
+            Session log
+          </button>
+        </nav>
+        <button
+          className="quiet"
+          aria-label="Voice settings"
+          onClick={() => setHelp(true)}
+        >
+          <Settings2 />
+          <span>Voice settings</span>
+        </button>
       </header>
-      <main className="wrap">
+      <main>
         <div className="heading">
-          <div>
-            <small>{tab === "work" ? "WORKFLOW" : "SESSION LOG"}</small>
-            <h1>
-              {graph.goal}
+          <h1>{graph.goal}</h1>
+          {tab === "work" ? (
+            <>
               {!fixed && (
-                <>
-                  <ChevronDown />
-                  <select
-                    aria-label="Workflow"
-                    disabled={active}
-                    value={graph.id}
-                    onChange={(e) =>
-                      request(graphs.find((g) => g.id === e.target.value)!)
-                    }
-                  >
-                    {graphs.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.goal}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-            </h1>
-          </div>
-          <div className="actions">
-            {tab === "work" ? (
-              <>
-                <button
-                  className="btn"
-                  aria-label="Restart draft"
-                  title="Restart draft"
+                <select
+                  aria-label="Workflow"
                   disabled={active}
-                  onClick={() => request("reset")}
+                  value={graph.id}
+                  onChange={(e) =>
+                    request(graphs.find((g) => g.id === e.target.value)!)
+                  }
                 >
-                  <RotateCcw />
-                </button>
-                <button
-                  className="btn primary"
-                  onClick={() => (active ? setDemo(null) : request("demo"))}
-                >
-                  {active ? (
-                    <>
-                      <Pause />
-                      Stop demo
-                    </>
-                  ) : (
-                    <>
-                      <Play fill="currentColor" />
-                      Run demo
-                    </>
-                  )}
-                </button>
-              </>
-            ) : (
-              <button className="btn" onClick={exportLog}>
-                <Download />
-                Export JSON
+                  {graphs.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.goal}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                className="quiet icon"
+                aria-label="Restart draft"
+                title="Restart draft"
+                disabled={active}
+                onClick={() => request("reset")}
+              >
+                <RotateCcw />
               </button>
-            )}
-          </div>
+              <button
+                className="primary"
+                onClick={() => (active ? setDemo(null) : request("demo"))}
+              >
+                {active ? <Pause /> : <Play fill="currentColor" />}
+                {active ? "Stop demo" : "Run demo"}
+              </button>
+            </>
+          ) : (
+            <button onClick={exportLog}>
+              <Download />
+              Export JSON
+            </button>
+          )}
         </div>
         {tab === "log" ? (
           <section className="log card">
@@ -480,22 +474,18 @@ export default function Workspace({
                     submit(index, value);
                   }}
                 >
-                  <label>
-                    {pad(index + 1)} &nbsp; {step.label}
-                    <ChevronDown />
-                    <select
-                      aria-label="Draft field"
-                      disabled={active}
-                      value={index}
-                      onChange={(e) => choose(Number(e.target.value))}
-                    >
-                      {steps.map((s, i) => (
-                        <option key={s.id} value={i}>
-                          {pad(i + 1)} {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <select
+                    aria-label="Draft field"
+                    disabled={active}
+                    value={index}
+                    onChange={(e) => choose(Number(e.target.value))}
+                  >
+                    {steps.map((s, i) => (
+                      <option key={s.id} value={i}>
+                        {pad(i + 1)} {s.label}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     aria-label="Field value"
                     maxLength={54}
@@ -505,14 +495,13 @@ export default function Workspace({
                     onChange={(e) => setValue(e.target.value)}
                   />
                   <button
-                    className="btn primary"
+                    className="primary icon"
                     disabled={!value.trim() || active}
                     aria-label="Save field"
                   >
                     <ArrowRight />
                   </button>
                   <button
-                    className="btn"
                     type="button"
                     disabled={active}
                     onClick={() => choose((index + 1) % steps.length)}
@@ -535,11 +524,9 @@ export default function Workspace({
             <aside className="card jarvis">
               <div className="sectionbar">
                 <b>Jarvis</b>
-                <span className="status">
-                  <i />
-                  {state}
-                </span>
+                <small>{state}</small>
                 <button
+                  className="quiet icon"
                   aria-label={voice.enabled ? "Mute voice" : "Enable voice"}
                   title={voice.enabled ? "Mute voice" : "Enable voice"}
                   onClick={voice.toggleSound}
@@ -548,7 +535,15 @@ export default function Workspace({
                 </button>
               </div>
               <div className="orbwrap">
-                <Orb active={voice.speaking || voice.listening} />
+                <Orb
+                  state={
+                    voice.speaking
+                      ? "speaking"
+                      : voice.listening
+                        ? "listening"
+                        : "idle"
+                  }
+                />
               </div>
               <div
                 className={"dialogue" + (lines.length ? " hasLines" : "")}
@@ -574,17 +569,15 @@ export default function Workspace({
                   ))
                 )}
                 {pending && (
-                  <div className="proposal">
-                    <small>
+                  <div className="offer">
+                    <span>
                       {selected?.label} → {pending.value}
-                    </small>
+                    </span>
                     <div>
-                      <button className="btn" onClick={() => decide(true)}>
+                      <button className="primary" onClick={() => decide(true)}>
                         Confirm fill
                       </button>
-                      <button className="btn" onClick={() => decide(false)}>
-                        Dismiss
-                      </button>
+                      <button onClick={() => decide(false)}>Dismiss</button>
                     </div>
                   </div>
                 )}
@@ -615,7 +608,7 @@ export default function Workspace({
                         : "Browser recognition may send audio to the browser provider"
                     }
                     disabled={voice.busy}
-                    className={voice.listening ? "lit" : ""}
+                    className={"icon " + (voice.listening ? "hot" : "quiet")}
                     onClick={() => void voice.toggleMic()}
                   >
                     {voice.listening ? <MicOff /> : <Mic />}
@@ -632,6 +625,7 @@ export default function Workspace({
                   />
                   {voice.speaking && !question ? (
                     <button
+                      className="primary icon"
                       aria-label="Interrupt speech"
                       type="button"
                       onClick={voice.interrupt}
@@ -640,6 +634,7 @@ export default function Workspace({
                     </button>
                   ) : (
                     <button
+                      className="primary icon"
                       aria-label="Send question"
                       disabled={!question.trim()}
                     >
@@ -653,57 +648,35 @@ export default function Workspace({
         )}
       </main>
       {(help || confirm) && (
-        <div
-          className="shade"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setHelp(false);
-              setConfirm(null);
-            }
+        <dialog
+          aria-label={help ? "Voice settings" : "Start over"}
+          ref={(dialog) => {
+            if (dialog && !dialog.open) dialog.showModal();
+          }}
+          onClose={() => {
+            setHelp(false);
+            setConfirm(null);
           }}
         >
-          <section
-            className="card modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={help ? "Voice settings" : "Start over"}
-          >
-            <button
-              autoFocus
-              aria-label="Close"
-              onClick={() => {
-                setHelp(false);
-                setConfirm(null);
-              }}
-            >
+          <form method="dialog">
+            <h2>{help ? "Voice settings" : "Start a new draft?"}</h2>
+            <button className="quiet icon" aria-label="Close">
               <X />
             </button>
-            {help ? (
-              <>
-                <h2>Voice settings</h2>
-                <p>
-                  {desktop
-                    ? "FastTalk uses the local speech engine. Prepare models and audio in the desktop setup, then return here to start workflow voice."
-                    : "Browser voice is optional. Speech recognition may send audio to your browser provider. Use the FastTalk desktop app for local neural speech."}
-                </p>
-                <p>
-                  Jarvis observes only the draft in this workspace. The session
-                  log stays in memory until you export it or close this page.
-                </p>
-                {desktop && (
-                  <button
-                    className="btn primary"
-                    onClick={async () => {
-                      await voice.stop();
-                      setHelp(false);
-                      setup();
-                    }}
-                  >
-                    Local setup & conversation
-                  </button>
-                )}
+          </form>
+          {help ? (
+            <>
+              <p>
+                {desktop
+                  ? "Speech runs on this computer. Set up the models and audio first, then turn on the microphone here."
+                  : "Your browser may send what you say to its speech provider. The FastTalk desktop app keeps speech on your computer."}
+              </p>
+              <p>
+                Jarvis sees only the draft on this page. The session log is gone
+                when you close it, unless you export it.
+              </p>
+              <footer>
                 <button
-                  className="btn"
                   onClick={() => {
                     setHelp(false);
                     voice.toggleSound();
@@ -711,25 +684,36 @@ export default function Workspace({
                 >
                   {voice.enabled ? "Mute voice" : "Enable voice"}
                 </button>
-              </>
-            ) : (
-              <>
-                <h2>Start a new draft?</h2>
-                <p>
-                  {confirm === "reset"
-                    ? "This clears the fields and conversation. The restart stays in the decision history."
-                    : "This replaces the current draft, conversation and session log."}
-                </p>
-                <button className="btn" onClick={exportLog}>
-                  Export first
-                </button>
-                <button className="btn primary" onClick={() => reset(confirm!)}>
+                {desktop && (
+                  <button
+                    className="primary"
+                    onClick={async () => {
+                      await voice.stop();
+                      setHelp(false);
+                      setup();
+                    }}
+                  >
+                    Local setup
+                  </button>
+                )}
+              </footer>
+            </>
+          ) : (
+            <>
+              <p>
+                {confirm === "reset"
+                  ? "This clears the fields and conversation. The restart stays in the decision history."
+                  : "This replaces the current draft, conversation and session log."}
+              </p>
+              <footer>
+                <button onClick={exportLog}>Export first</button>
+                <button className="primary" onClick={() => reset(confirm!)}>
                   Start new draft
                 </button>
-              </>
-            )}
-          </section>
-        </div>
+              </footer>
+            </>
+          )}
+        </dialog>
       )}
     </div>
   );

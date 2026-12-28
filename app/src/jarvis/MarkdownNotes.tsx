@@ -69,7 +69,7 @@ export function MarkdownNotes({
             Only this excerpt and the file name will be saved to {book.project}.
             Check for private details before saving.
           </small>
-          <div className="desk-row">
+          <div className="pair">
             <button
               disabled={!note.index}
               onClick={() => setNote({ ...note, index: note.index - 1 })}
@@ -83,9 +83,9 @@ export function MarkdownNotes({
               Next
             </button>
           </div>
-          <div className="desk-row">
+          <div className="pair">
             <button
-              className="blue"
+              className="primary"
               onClick={() => {
                 const next = retain(
                   book,

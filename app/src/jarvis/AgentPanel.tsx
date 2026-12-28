@@ -39,10 +39,14 @@ export function AgentPanel({
     void perform(initial);
   }, [initial]);
   return (
-    <dialog className="notebook agent-settings" ref={ref} onCancel={close}>
-      <header className="desk-row">
+    <dialog className="agent-settings" ref={ref} onCancel={close}>
+      <header>
         <h2>{name}</h2>
-        <button aria-label="Close agent controls" onClick={close}>
+        <button
+          className="quiet icon"
+          aria-label="Close agent controls"
+          onClick={close}
+        >
           <X />
         </button>
       </header>
@@ -52,8 +56,7 @@ export function AgentPanel({
         {state && (
           <>
             <small>
-              From the connected agent ·{" "}
-              {state.image ? "Image and text input" : "Text input only"}
+              {state.image ? "Reads images and text" : "Reads text only"}
             </small>
             {!state.options.length && (
               <p>This agent has no session settings to display.</p>
@@ -86,6 +89,7 @@ export function AgentPanel({
                 ) : (
                   <input
                     type="checkbox"
+                    className="switch"
                     disabled={pending}
                     checked={o.value === true}
                     onChange={(e) => {
@@ -114,6 +118,7 @@ export function AgentPanel({
                   )
                   .map((c) => (
                     <button
+                      className="quiet"
                       key={c.name}
                       disabled={pending}
                       onClick={() =>

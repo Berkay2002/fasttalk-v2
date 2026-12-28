@@ -1,0 +1,358 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type KeyboardEvent as Keys,
+  type ReactNode,
+} from "react";
+import { Check } from "lucide-react";
+import { showKeys } from "../shortcuts";
+import "./overlay.css";
+
+// Menus, messages, questions and tips, drawn once at the top of the page.
+// Anything in the app opens them with a function call.
+export type Item =
+  | "-"
+  | { heading: string }
+  | {
+      label: string;
+      run?: () => void;
+      icon?: ReactNode;
+      keys?: string;
+      hint?: string;
+      on?: boolean; // One of several, and this is the chosen one.
+      danger?: boolean;
+      off?: string | boolean; // Why it can't be used.
+    };
+type At = Element | { x: number; y: number };
+type Menu = { at: At; items: Item[]; end?: boolean };
+type Toast = { id: number; text: string; undo?: () => void };
+type Ask = {
+  title: string;
+  body?: string;
+  value?: string; // Asks for words instead of a yes.
+  action: string;
+  danger?: boolean;
+  done: (answer: string | null) => void;
+};
+let state: { menu?: Menu; toasts: Toast[]; ask?: Ask } = { toasts: [] };
+const listeners = new Set<() => void>();
+function put(patch: Partial<typeof state>) {
+  state = { ...state, ...patch };
+  listeners.forEach((f) => f());
+}
+let shut: { at?: At; when: number } = { when: 0 };
+export function openMenu(at: At, items: Item[], end = false) {
+  // The press that closed it was on its own button, so leave it closed.
+  if (shut.at === at && performance.now() - shut.when < 250) return;
+  put({ menu: { at, items, end } });
+}
+// New content for a menu that is still open, e.g. once models have loaded.
+export function updateMenu(at: At, items: Item[]) {
+  if (state.menu?.at === at) put({ menu: { ...state.menu, items } });
+}
+// Right-click, or the menu key with the focused row as its place.
+export function contextMenu(e: React.MouseEvent, items: Item[]) {
+  e.preventDefault();
+  const at =
+    e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : e.currentTarget;
+  const open = () => openMenu(at, items);
+  // WebKit asks while the button is still down. Letting go would close the menu.
+  if (e.buttons)
+    addEventListener("pointerup", () => setTimeout(open), { once: true });
+  else open();
+}
+let count = 0;
+export function toast(text: string, undo?: () => void) {
+  const id = ++count;
+  put({ toasts: [...state.toasts.slice(-2), { id, text, undo }] });
+  setTimeout(() => dismiss(id), undo ? 7000 : 3500);
+}
+const dismiss = (id: number) =>
+  put({ toasts: state.toasts.filter((t) => t.id !== id) });
+export const askFor = (question: Omit<Ask, "done">) =>
+  new Promise<string | null>((done) => {
+    state.ask?.done(null);
+    put({ ask: { ...question, done } });
+  });
+export function copy(text: string, what = "Copied") {
+  navigator.clipboard.writeText(text).then(
+    () => toast(what),
+    () => toast("Couldn’t copy"),
+  );
+}
+
+export function Overlay() {
+  const s = useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    () => state,
+  );
+  return (
+    <>
+      {s.menu && <MenuView menu={s.menu} />}
+      {s.ask && <AskView ask={s.ask} />}
+      <Toasts toasts={s.toasts} />
+      <Tips />
+    </>
+  );
+}
+
+function MenuView({ menu }: { menu: Menu }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (!el.matches(":popover-open")) el.showPopover();
+    const box =
+      menu.at instanceof Element
+        ? menu.at.getBoundingClientRect()
+        : new DOMRect(menu.at.x, menu.at.y, 0, 0);
+    const gap = menu.at instanceof Element ? 6 : 2;
+    const { offsetWidth: w, offsetHeight: h } = el;
+    const below = innerHeight - box.bottom - gap - 8;
+    const up = below < h && box.top > below;
+    const x = menu.end ? box.right - w : box.left;
+    el.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+    el.style.top = up ? "auto" : box.bottom + gap + "px";
+    el.style.bottom = up ? innerHeight - box.top + gap + "px" : "auto";
+    el.style.maxHeight = Math.max(120, up ? box.top - gap - 8 : below) + "px";
+    el.style.transformOrigin = up ? "bottom" : "top";
+    if (!el.contains(document.activeElement)) el.focus();
+  }, [menu]);
+  const rows = () =>
+    Array.from(
+      ref.current!.querySelectorAll<HTMLElement>(
+        "button:not([aria-disabled=true])",
+      ),
+    );
+  function move(e: Keys) {
+    const all = rows();
+    const now = all.indexOf(document.activeElement as HTMLElement);
+    const to = {
+      ArrowDown: (now + 1) % all.length,
+      ArrowUp: (now <= 0 ? all.length : now) - 1,
+      Home: 0,
+      End: all.length - 1,
+    }[e.key];
+    if (e.key === "Tab") return void ref.current!.hidePopover();
+    if (to !== undefined) {
+      e.preventDefault();
+      all[to]?.focus();
+    } else if (
+      e.key.length === 1 &&
+      e.key !== " " &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
+      const t = typed.current;
+      t.text = (e.timeStamp - t.at < 600 ? t.text : "") + e.key.toLowerCase();
+      t.at = e.timeStamp;
+      all.find((r) => r.textContent?.toLowerCase().startsWith(t.text))?.focus();
+    }
+  }
+  return (
+    <div
+      className="menu"
+      popover="auto"
+      role="menu"
+      tabIndex={-1}
+      ref={ref}
+      onKeyDown={move}
+      onToggle={(e) => {
+        if (e.newState !== "closed") return;
+        shut = { at: menu.at, when: performance.now() };
+        put({ menu: undefined });
+      }}
+    >
+      {menu.items.map((item, i) =>
+        item === "-" ? (
+          <hr key={i} />
+        ) : "heading" in item ? (
+          <small key={i}>{item.heading}</small>
+        ) : (
+          <button
+            key={i}
+            role={item.on === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={item.on}
+            aria-disabled={!!item.off || undefined}
+            className={item.danger ? "danger" : ""}
+            title={typeof item.off === "string" ? item.off : undefined}
+            onPointerMove={(e) =>
+              item.off || e.currentTarget.focus({ preventScroll: true })
+            }
+            onClick={() => {
+              if (item.off) return;
+              ref.current!.hidePopover();
+              item.run?.();
+            }}
+          >
+            {item.icon}
+            <span>
+              {item.label}
+              {item.hint && <em>{item.hint}</em>}
+            </span>
+            {item.keys && <kbd>{showKeys(item.keys)}</kbd>}
+            {item.on !== undefined && (
+              <Check className={item.on ? "" : "none"} />
+            )}
+          </button>
+        ),
+      )}
+    </div>
+  );
+}
+
+function AskView({ ask }: { ask: Ask }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const answer = useRef<string | null>(null);
+  useEffect(() => {
+    answer.current = null;
+    ref.current!.showModal();
+    ref.current!.querySelector("input")?.select();
+  }, [ask]);
+  return (
+    <dialog
+      key={ask.title}
+      className="ask"
+      ref={ref}
+      aria-label={ask.title}
+      onClose={() => {
+        if (state.ask === ask) put({ ask: undefined });
+        ask.done(answer.current);
+      }}
+      onClick={(e) => e.target === ref.current && ref.current!.close()}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const words = new FormData(e.currentTarget).get("words");
+          answer.current = words === null ? "yes" : String(words).trim();
+          ref.current!.close();
+        }}
+      >
+        <h2>{ask.title}</h2>
+        {ask.body && <p>{ask.body}</p>}
+        {ask.value !== undefined && (
+          <input
+            autoFocus
+            name="words"
+            aria-label={ask.title}
+            defaultValue={ask.value}
+            maxLength={80}
+            required
+          />
+        )}
+        <footer>
+          <button type="button" onClick={() => ref.current!.close()}>
+            Cancel
+          </button>
+          <button className={ask.danger ? "remove" : "primary"}>
+            {ask.action}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+function Toasts({ toasts }: { toasts: Toast[] }) {
+  return (
+    <div className="toasts" role="status">
+      {toasts.map((t) => (
+        <div key={t.id}>
+          <span>{t.text}</span>
+          {t.undo && (
+            <button
+              className="quiet"
+              onClick={() => {
+                t.undo!();
+                dismiss(t.id);
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Draws every title= in the app as our own tip, with its shortcut after a tab
+// character. The next one shows at once while you move along a row of buttons.
+function Tips() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let on: Element | null = null;
+    let title = "";
+    let timer = 0;
+    let last = 0;
+    const tip = ref.current!;
+    const hide = () => {
+      clearTimeout(timer);
+      if (on && title && !on.hasAttribute("title"))
+        on.setAttribute("title", title);
+      if (tip.matches(":popover-open")) {
+        tip.hidePopover();
+        last = performance.now();
+      }
+      on = null;
+    };
+    const show = () => {
+      if (!on?.isConnected) return;
+      const [text, combo] = title.split("\t");
+      tip.replaceChildren(text);
+      if (combo) {
+        const k = document.createElement("kbd");
+        k.textContent = showKeys(combo);
+        tip.append(k);
+      }
+      tip.showPopover();
+      const box = on.getBoundingClientRect();
+      const up = box.bottom + tip.offsetHeight + 14 > innerHeight;
+      tip.style.left =
+        Math.max(
+          6,
+          Math.min(
+            box.left + box.width / 2 - tip.offsetWidth / 2,
+            innerWidth - tip.offsetWidth - 6,
+          ),
+        ) + "px";
+      tip.style.top =
+        (up ? box.top - tip.offsetHeight - 6 : box.bottom + 6) + "px";
+    };
+    const over = (e: Event) => {
+      const el = (e.target as Element).closest?.("[title]");
+      if (!el || (e as PointerEvent).pointerType === "touch") {
+        if (on && !on.contains(e.target as Node)) hide();
+        return;
+      }
+      if (el === on) return;
+      hide();
+      title = el.getAttribute("title")!;
+      if (!title) return;
+      on = el;
+      // The system would draw its own tip on top.
+      el.removeAttribute("title");
+      if (!el.hasAttribute("aria-label") && !el.textContent?.trim())
+        el.setAttribute("aria-label", title.split("\t")[0]);
+      timer = window.setTimeout(show, performance.now() - last < 400 ? 0 : 550);
+    };
+    document.addEventListener("pointerover", over);
+    document.documentElement.addEventListener("pointerleave", hide);
+    for (const type of ["pointerdown", "keydown", "wheel"])
+      document.addEventListener(type, hide, { capture: true, passive: true });
+    return () => {
+      hide();
+      document.removeEventListener("pointerover", over);
+      document.documentElement.removeEventListener("pointerleave", hide);
+      for (const type of ["pointerdown", "keydown", "wheel"])
+        document.removeEventListener(type, hide, { capture: true });
+    };
+  }, []);
+  return <div className="tip" popover="manual" ref={ref} aria-hidden />;
+}

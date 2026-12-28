@@ -280,6 +280,10 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       name: "Checklist",
       exact: true,
     });
+    const screenTab = page.getByRole("button", {
+      name: "Screen",
+      exact: true,
+    });
     await checklist.click();
     await page.getByLabel("Checklist name").fill("Release review");
     await page
@@ -333,10 +337,10 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     await page.getByText(/Marked by you/).waitFor();
     await page.getByRole("button", { name: "Reopen" }).nth(1).click();
     await page
-      .getByRole("dialog")
+      .locator(".side")
       .getByRole("button", { name: "Mark done" })
       .click();
-    await page.getByLabel("Close checklist").click();
+    await screenTab.click();
     await page.getByRole("button", { name: "Read text" }).click();
     await page
       .getByLabel("Recognized text")
@@ -352,10 +356,10 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .filter({ hasText: "Preparing a release" })
       .click();
     await page
-      .getByRole("dialog")
+      .locator(".side")
       .getByText(/Matched.*release review/i)
       .waitFor();
-    await page.getByLabel("Close tasks").click();
+    await screenTab.click();
     await ask("What task am I working on?");
     await page
       .locator(".turn.Jarvis")
@@ -476,6 +480,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       assert.equal(await offer.count(), 1);
       console.log("Cross-app inference and single proactive comparison passed");
     }
+    await page.getByLabel("Keep on top").click();
     await page.getByLabel("Floating orb").click();
     await page.getByLabel("Expand orb").click();
     await page.getByLabel("Keep on top").waitFor();

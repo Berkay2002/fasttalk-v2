@@ -17,9 +17,24 @@ import {
   useState,
   type Dispatch,
   type SetStateAction,
+  type ReactNode,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BookOpen, Settings2, X, Trash2, Pencil } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  Box,
+  Brain,
+  Keyboard,
+  Lightbulb,
+  MessagesSquare,
+  Mic,
+  Palette,
+  Monitor,
+  Pencil,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import {
   changeProject,
   emptyBook,
@@ -30,6 +45,12 @@ import {
   type Mode,
 } from "./memory.ts";
 import { errorMessage } from "../bridge";
+import { keys, osName, type Feature } from "../platform";
+import { Group, Row } from "./Settings";
+import { storable, type Chat } from "./chats";
+import { Appearance, KeptChats, Shortcuts, Typing } from "./Looks";
+import type { Command } from "../shortcuts";
+import { Resizer } from "../components/Resizer";
 
 let writes = Promise.resolve();
 export function useNotebook() {
@@ -38,6 +59,7 @@ export function useNotebook() {
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const previous = useRef<Book | null>(null);
+  const written = useRef("");
   useEffect(() => {
     let mounted = true;
     writes
@@ -59,14 +81,18 @@ export function useNotebook() {
   useEffect(() => {
     if (!loaded || previous.current === book) return;
     previous.current = book;
+    const file = JSON.stringify({
+      ...book,
+      chats: book.keepChats ? storable(book.chats) : [],
+    });
+    // Chats that are not kept change nothing on disk.
+    if (file === written.current) return;
+    written.current = file;
     setSaving(true);
     writes = writes
       .then(async () => {
         await invoke("desktop_memory", {
-          save:
-            JSON.stringify(book) === JSON.stringify(emptyBook())
-              ? ""
-              : JSON.stringify(book),
+          save: file === JSON.stringify(emptyBook()) ? "" : file,
         });
         setProblem("");
       })
@@ -78,28 +104,62 @@ export function useNotebook() {
   return { book, setBook, loaded, problem, saving };
 }
 
+export const sections = [
+  ["general", "General", Settings2],
+  ["appearance", "Appearance", Palette],
+  ["shortcuts", "Shortcuts", Keyboard],
+  ["voice", "Voice", Mic],
+  ["agents", "Agents", Bot],
+  ["models", "Models", Box],
+  ["help", "Suggestions", Lightbulb],
+  ["memory", "Memory", Brain],
+  ["chats", "Chats", MessagesSquare],
+  ["computer", "This computer", Monitor],
+] as const;
+const featureNames: Record<string, string> = {
+  capture: "Screen sharing",
+  text: "Reading text on screen",
+  vision: "Local model",
+  voice: "Local voice",
+  group: "Following several windows",
+  actions: "Computer actions",
+  shortcut: "Global shortcuts",
+  autostart: "Start at sign-in",
+  secrets: "Encrypted storage",
+};
+
 export function Notebook({
+  section,
+  features,
   book,
   setBook,
   token,
   setToken,
   onClose,
   live,
+  session,
   locked,
   saving,
   problem,
   metrics,
+  commands,
+  erase,
 }: {
+  section: string;
+  features: Feature[];
   token: string;
   setToken: (s: string) => void;
   book: Book;
   setBook: Dispatch<SetStateAction<Book>>;
   onClose: () => void;
   live: boolean;
+  session: ReactNode; // Shown while a conversation is running behind this page.
   locked: boolean;
   saving: boolean;
   problem: string;
   metrics: number[];
+  commands: Command[];
+  erase: (chat: Chat) => void;
 }) {
   const plan = capabilities(book);
   const { workspace } = plan;
@@ -123,7 +183,7 @@ export function Notebook({
         .then(() => {
           if (current)
             setAvailability(
-              "Adapter found · Sign-in and tools checked by the agent when used.",
+              "Ready. It signs in and checks its own tools when you use it.",
             );
         })
         .catch((e) => {
@@ -140,9 +200,39 @@ export function Notebook({
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState("");
   const [clear, setClear] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [here, setHere] = useState<string>(section);
+  // Hides what doesn't match, and headings with nothing left under them.
+  const [filter, setFilter] = useState("");
   useEffect(() => {
-    dialog.current?.showModal();
+    const q = filter.trim().toLowerCase();
+    const has = (el: Element) => !!el.textContent?.toLowerCase().includes(q);
+    for (const part of page.current?.querySelectorAll("section") ?? []) {
+      const whole = !q || has(part.querySelector("h2")!);
+      for (const group of part.querySelectorAll<HTMLElement>(".group")) {
+        const title = group.querySelector("h3");
+        const all = whole || (!!title && has(title));
+        const rows = group.querySelectorAll<HTMLElement>(":scope > div > *");
+        for (const row of rows)
+          row.toggleAttribute("data-off", !all && !has(row));
+        group.toggleAttribute(
+          "data-off",
+          !all && [...rows].every((r) => r.hasAttribute("data-off")),
+        );
+      }
+      part.toggleAttribute(
+        "data-off",
+        !whole && !part.querySelector(".group:not([data-off])"),
+      );
+    }
+  });
+  const [none, setNone] = useState(false);
+  useEffect(
+    () => setNone(!page.current?.querySelector("section:not([data-off])")),
+    [filter],
+  );
+  useEffect(() => {
+    page.current?.querySelector("#" + section)?.scrollIntoView();
     invoke<boolean>("desktop_startup", { enable: null })
       .then(setStartup)
       .catch((e) => setError(errorMessage(e)));
@@ -183,406 +273,566 @@ export function Notebook({
   const sorted = metrics.slice().sort((a, b) => a - b);
   const percentile = (p: number) =>
     ((sorted[Math.ceil(p * sorted.length) - 1] ?? 0) / 1000).toFixed(2) + "s";
+  useEffect(() => {
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+    };
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, [onClose]);
   return (
-    <dialog className="notebook" ref={dialog} onCancel={onClose}>
-      <header className="desk-row">
-        <Settings2 />
-        <h2>Companion settings</h2>
-        <button aria-label="Close settings" onClick={onClose}>
-          <X />
-        </button>
-      </header>
-      <div className="pages">
-        <section>
-          <h3>Desktop</h3>
-          <label>
-            <input
-              type="checkbox"
-              checked={!!startup}
-              disabled={startup === null}
-              onChange={async (e) => {
-                const enable = e.target.checked;
-                try {
-                  setStartup(
-                    await invoke<boolean>("desktop_startup", { enable }),
-                  );
-                } catch (e) {
-                  setError(errorMessage(e));
-                }
-              }}
-            />
-            Start in the tray at sign-in
-          </label>
-          <small>Startup leaves the microphone and capture off.</small>
-          <label>
-            Voice input
-            <select
-              aria-label="Voice input"
-              disabled={live}
-              value={book.mode}
-              onChange={(e) => update({ mode: e.target.value as Mode })}
-            >
-              <option value="open">Open mic</option>
-              <option value="push">Push to talk</option>
-              <option value="wake">Wake phrase</option>
-            </select>
-          </label>
-          <small>
-            {book.mode === "wake"
-              ? "With the mic on, local speech recognition runs continuously. Begin each request with “Jarvis” or “FastTalk” in the same breath."
-              : book.mode === "push"
-                ? "Enable the mic, then hold Ctrl + Alt + Space to talk from any app. Audio input is muted between presses."
-                : "Enable the mic to speak freely. Interrupt an answer by speaking."}{" "}
-            {live && "Stop the microphone to change modes."}
-          </small>
-          <label>
-            <input
-              type="checkbox"
-              checked={book.assist}
-              onChange={(e) => update({ assist: e.target.checked })}
-            />
-            Suggest help with errors and stalls
-          </label>
-          <small>
-            Waits for an error, a repeated problem or missing required input.
-            Pauses during conversation.
-          </small>
-          <Providers
-            book={book}
-            update={update}
-            token={token}
-            setToken={setToken}
-          />
-          <TaskSettings key={book.project} book={book} update={update} />
-          <h3>Preferences</h3>
-          <textarea
-            maxLength={240}
-            placeholder="e.g. Give short answers in English."
-            value={book.preferences}
-            onChange={(e) => update({ preferences: e.target.value })}
-            aria-label="Response preferences"
-          />
-          <small>Applied across projects. Avoid adding secrets.</small>
-          {sorted.length > 0 && (
-            <small>
-              Time to first audio · {sorted.length} replies
-              <br />
-              p50 {percentile(0.5)} · p95 {percentile(0.95)}
-            </small>
-          )}
-          <h3>Actions</h3>
-          <small>
-            Try “Open Notepad”, “Go to Downloads”, “Search files for invoice” or
-            “Fill City with Stockholm”. You confirm each built-in action. An app
-            may auto-save a field.
-          </small>
-        </section>
-        <section>
-          <h3>
-            <BookOpen /> Project memory
-          </h3>
-          <select
-            aria-label="Project"
-            disabled={locked}
-            value={book.project}
-            onChange={(e) => {
-              update({ project: e.target.value });
-              setNote("");
-              setEdit("");
-              setQuery("");
-            }}
+    <main className="desk notebook">
+      <nav className="sidebar" aria-label="Settings sections">
+        <div className="bar" data-tauri-drag-region>
+          <button
+            className="quiet"
+            aria-label="Close settings"
+            title="Back (Esc)"
+            onClick={onClose}
           >
-            {book.projects.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-          {locked ? (
-            <small>Stop watching to switch projects.</small>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!project.trim()) return;
-                setBook((b) => changeProject(b, project));
-                setProject("");
-                setEdit("");
-                setNote("");
-                setQuery("");
-              }}
-            >
-              <input
-                aria-label="New project"
-                maxLength={48}
-                value={project}
-                placeholder="New project"
-                onChange={(e) => setProject(e.target.value)}
-              />
-              <button disabled={!project.trim() || book.projects.length >= 24}>
-                Create
-              </button>
-            </form>
-          )}
-          <h3>Conversation agent</h3>
-          <select
-            aria-label="Conversation agent"
-            disabled={locked}
-            value={workspace?.agent ?? ""}
-            onChange={(e) => selectAgent(e.target.value as AgentId | "")}
-          >
-            <option value="">FastTalk · local</option>
-            {Object.entries(agents).map(([id, entry]) => (
-              <option value={id} key={id}>
-                {entry.name} · ACP
-              </option>
-            ))}
-          </select>
-          {workspace && (
-            <>
-              <button
-                type="button"
-                disabled={locked}
-                onClick={async () => {
-                  try {
-                    const folder = await open({
-                      directory: true,
-                      multiple: false,
-                      title: "Select agent project folder",
-                    });
-                    if (folder) selectAgent(workspace.agent, folder);
-                  } catch (e) {
-                    setError(errorMessage(e));
-                  }
-                }}
-              >
-                {workspace.cwd ? "Change agent folder" : "Choose agent folder"}
-              </button>
-              <small style={{ overflowWrap: "anywhere" }}>
-                {workspace.cwd || "Choose a folder to start."}
-              </small>
-              <small>
-                {plan.conversation} handles conversation and can use its own
-                tools, access files and retain history.
-              </small>
-              {workspace.agent === "hermes" && (
-                <small>
-                  Hermes uses its configured provider, memory and ACP tools.
-                  Open Agent controls during a chat to see available models and
-                  commands.
-                </small>
-              )}
-              <h3>Screen questions</h3>
-              <select
-                aria-label="Screen questions"
-                disabled={locked}
-                value={plan.screen}
-                onChange={(e) =>
-                  selectAgent(
-                    workspace.agent,
-                    workspace.cwd,
-                    e.target.value as Workspace["screen"],
-                  )
-                }
-              >
-                <option value="provider">
-                  Separate vision provider · {plan.vision}
-                </option>
-                <option value="text">
-                  {plan.conversation} · screen text only
-                </option>
-                <option value="auto">
-                  {plan.conversation} · image when supported
-                </option>
-              </select>
-              <small>
-                {plan.screenAgent
-                  ? "On each question while watching, the agent receives the current view and recent screen text. Pause to exclude new screen evidence. Earlier messages remain in the agent session."
-                  : "The agent stays connected while the vision provider handles screen questions."}
-              </small>
-              <h3>Computer use while sharing</h3>
-              <select
-                aria-label="Computer use while sharing"
-                disabled={locked || plan.executor?.actions === "agent"}
-                value={workspace.actions ?? "desktop"}
-                onChange={(e) =>
-                  update({
-                    workspaces: chooseWorkspace(book, workspace.agent, {
-                      actions: e.target.value as Workspace["actions"],
-                    }),
-                  })
-                }
-              >
-                <option value="desktop">FastTalk · Windows actions</option>
-                <option value="agent">{plan.conversation} · agent tools</option>
-              </select>
-              <small>
-                {plan.executor?.actions === "agent"
-                  ? "Handled by the separate task agent · " + plan.taskName
-                  : workspace.actions === "agent"
-                    ? "Open, navigate, search and fill requests go to the agent. Its tools and permissions apply. Computer control is unverified." +
-                      (plan.screenAgent
-                        ? ""
-                        : " Screen evidence stays with your vision provider.")
-                    : "FastTalk asks before running its Windows actions. Other agent requests use the agent’s own permissions."}
-              </small>
-              <h3>Additional knowledge</h3>
-              <select
-                aria-label="Additional knowledge"
-                disabled={locked}
-                value={workspace.knowledge ?? "native"}
-                onChange={(e) =>
-                  update({
-                    workspaces: chooseWorkspace(book, workspace.agent, {
-                      knowledge: e.target.value as Workspace["knowledge"],
-                    }),
-                  })
-                }
-              >
-                <option value="native">Agent memory only</option>
-                <option value="notes">Include matching project notes</option>
-                <option value="hindsight" disabled={!plan.bank}>
-                  Include Hindsight matches
-                  {!plan.bank ? " · set a bank first" : ""}
-                </option>
-              </select>
-              <small>
-                {workspace.knowledge === "notes"
-                  ? "Matching notes from this project go to the agent with each question. Saved chats and activity stay out."
-                  : workspace.knowledge === "hindsight"
-                    ? "For each question, FastTalk queries the selected bank on localhost and sends up to three results to the agent."
-                    : "The agent manages its own memory. FastTalk keeps no extra copy of agent conversations."}
-              </small>
-              <small>
-                Speech · {plan.voice} · Local recall · {plan.recall}
-              </small>
-              <small role="status">{availability}</small>
-            </>
-          )}
-          <ExecutorSettings book={book} locked={locked} update={update} />
-          <label>
-            <input
-              type="checkbox"
-              checked={book.saveChats}
-              onChange={(e) => update({ saveChats: e.target.checked })}
-            />
-            Save questions and answers
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={book.saveActivity}
-              onChange={(e) => update({ saveActivity: e.target.checked })}
-            />
-            Save window titles, app changes and task labels
-          </label>
-          <small>
-            These switches apply to all projects. External agent chats stay out
-            of this notebook. Saved items are encrypted for this Windows user.
-            No images or recordings are saved.
-          </small>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const next = retain(
-                book,
-                "note",
-                note,
-                "Your note",
-                Date.now(),
-                edit,
-              );
-              if (next === book) {
-                setError("Already saved, sensitive or out of note space.");
-                return;
-              }
-              setBook(next);
-              setNote("");
-              setEdit("");
-              setError("");
-            }}
-          >
-            <input
-              aria-label="Project note"
-              maxLength={350}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Remember a fact, e.g. Release = Friday"
-            />
-            <button disabled={!note.trim() || sensitive(note)}>
-              {edit ? "Update" : "Save note"}
-            </button>
-          </form>
-          <MarkdownNotes key={book.project} book={book} save={setBook} />
+            <ArrowLeft />
+            Back to app
+          </button>
+        </div>
+        <div className="lists">
           <input
-            aria-label="Search memory"
-            placeholder="Search by words or meaning…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            type="search"
+            aria-label="Search settings"
+            placeholder="Search settings"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
           />
-          <small>
-            {saving ? "Saving…" : entries.length + " items · " + book.project}
-          </small>
-          {entries.map((e) => (
-            <article key={e.id}>
-              <small>
-                {e.until ? "Previous version · " : ""}
-                {e.source} · {new Date(e.at).toLocaleString()}
-              </small>
-              <div>{e.text}</div>
-              <div className="desk-row">
-                {e.kind === "note" && !e.until && (
-                  <button
-                    aria-label="Edit note"
-                    onClick={() => {
-                      setEdit(e.id);
-                      setNote(e.text);
-                    }}
-                  >
-                    <Pencil />
-                    Edit
-                  </button>
-                )}
-                <button
-                  aria-label="Delete memory"
-                  onClick={() => {
-                    update({
-                      entries: book.entries.filter((i) => i.id !== e.id),
-                    });
-                    if (edit === e.id) {
-                      setEdit("");
-                      setNote("");
+          {sections.map(([id, name, Icon]) => (
+            <button
+              key={id}
+              className="quiet item"
+              aria-current={here === id || undefined}
+              onClick={() => {
+                setFilter("");
+                requestAnimationFrame(() =>
+                  page.current?.querySelector("#" + id)?.scrollIntoView(),
+                );
+              }}
+            >
+              <Icon />
+              <span>{name}</span>
+            </button>
+          ))}
+        </div>
+        <Resizer panel="nav" label="Sidebar width" close={() => {}} />
+      </nav>
+      <div className="companion">
+        <header className="bar" data-tauri-drag-region>
+          <small role="status">{saving && "Saving…"}</small>
+          {session}
+        </header>
+        <div
+          className="pages"
+          ref={page}
+          onScroll={(e) => {
+            const box = e.currentTarget;
+            const end =
+              box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+            const seen = Array.from(box.querySelectorAll("section")).filter(
+              (s) => end || s.offsetTop - box.offsetTop <= box.scrollTop + 90,
+            );
+            setHere(seen.at(-1)?.id ?? sections[0][0]);
+          }}
+        >
+          {(problem || error) && <p role="alert">{problem || error}</p>}
+          {none && <p className="none-yet">No matching settings</p>}
+          <section id="general">
+            <h2>General</h2>
+            <Group title="Starting up">
+              <Row
+                label="Start hidden at sign-in"
+                hint="The microphone and screen sharing stay off until you turn them on."
+              >
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={!!startup}
+                  disabled={startup === null}
+                  onChange={async (e) => {
+                    const enable = e.target.checked;
+                    try {
+                      setStartup(
+                        await invoke<boolean>("desktop_startup", { enable }),
+                      );
+                    } catch (e) {
+                      setError(errorMessage(e));
                     }
                   }}
+                />
+              </Row>
+            </Group>
+            <Group title="How it should answer">
+              <textarea
+                rows={2}
+                maxLength={240}
+                placeholder="Give short answers in English."
+                value={book.preferences}
+                onChange={(e) => update({ preferences: e.target.value })}
+                aria-label="Response preferences"
+              />
+            </Group>
+            <Typing />
+          </section>
+          <section id="appearance">
+            <h2>Appearance</h2>
+            <Appearance />
+          </section>
+          <section id="shortcuts">
+            <h2>Shortcuts</h2>
+            <Shortcuts commands={commands} />
+          </section>
+          <section id="voice">
+            <h2>Voice</h2>
+            <Group title="Microphone">
+              <Row
+                label="When it listens"
+                hint={
+                  live
+                    ? "Stop the microphone to change this."
+                    : book.mode === "wake"
+                      ? "Listens on this computer. Start each request with “Jarvis” or “FastTalk”."
+                      : book.mode === "push"
+                        ? "Turn the microphone on, then hold " +
+                          keys("Ctrl + Alt + Space") +
+                          " in any app to talk."
+                        : "Speak freely while the microphone is on. Talk over an answer to interrupt it."
+                }
+              >
+                <select
+                  aria-label="Voice input"
+                  disabled={live}
+                  value={book.mode}
+                  onChange={(e) => update({ mode: e.target.value as Mode })}
                 >
-                  <Trash2 />
-                  Forget
+                  <option value="open">Open mic</option>
+                  <option value="push">Push to talk</option>
+                  <option value="wake">Wake phrase</option>
+                </select>
+              </Row>
+              {sorted.length > 0 && (
+                <Row
+                  label="Time until it starts speaking"
+                  hint={"Last " + sorted.length + " replies"}
+                >
+                  <output>
+                    {percentile(0.5)} typical · {percentile(0.95)} slowest
+                  </output>
+                </Row>
+              )}
+            </Group>
+          </section>
+          <section id="agents">
+            <h2>Agents</h2>
+            <Group title="Conversation agent">
+              <Row
+                label={"Who answers in " + book.project}
+                hint={
+                  locked
+                    ? "Stop the conversation to change these."
+                    : workspace
+                      ? availability
+                      : "FastTalk’s own model, on this computer."
+                }
+              >
+                <select
+                  aria-label="Conversation agent"
+                  disabled={locked}
+                  value={workspace?.agent ?? ""}
+                  onChange={(e) => selectAgent(e.target.value as AgentId | "")}
+                >
+                  <option value="">FastTalk · local</option>
+                  {Object.entries(agents).map(([id, entry]) => (
+                    <option value={id} key={id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              {workspace && (
+                <>
+                  <Row
+                    label="Folder it works in"
+                    hint={workspace.cwd || "Choose one to start."}
+                  >
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={async () => {
+                        try {
+                          const folder = await open({
+                            directory: true,
+                            multiple: false,
+                            title: "Select agent project folder",
+                          });
+                          if (folder) selectAgent(workspace.agent, folder);
+                        } catch (e) {
+                          setError(errorMessage(e));
+                        }
+                      }}
+                    >
+                      {workspace.cwd
+                        ? "Change agent folder"
+                        : "Choose agent folder"}
+                    </button>
+                  </Row>
+                  <Row
+                    label="Questions about your screen"
+                    hint={
+                      plan.screenAgent
+                        ? "While you share, each question includes the current view and recent screen text. Pause to leave them out."
+                        : plan.conversation +
+                          " never sees your screen. " +
+                          plan.vision +
+                          " answers those questions."
+                    }
+                  >
+                    <select
+                      aria-label="Screen questions"
+                      disabled={locked}
+                      value={plan.screen}
+                      onChange={(e) =>
+                        selectAgent(
+                          workspace.agent,
+                          workspace.cwd,
+                          e.target.value as Workspace["screen"],
+                        )
+                      }
+                    >
+                      <option value="provider">{plan.vision}</option>
+                      <option value="text">
+                        {plan.conversation} · text only
+                      </option>
+                      <option value="auto">
+                        {plan.conversation} · image when supported
+                      </option>
+                    </select>
+                  </Row>
+                  <Row
+                    label="Opening, searching and filling"
+                    hint={
+                      plan.executor?.actions === "agent"
+                        ? "Handled by your task agent, " + plan.taskName + "."
+                        : workspace.actions === "agent"
+                          ? "Follows the agent’s own tools and permissions. FastTalk can’t verify what it controls."
+                          : "FastTalk asks before each action."
+                    }
+                  >
+                    <select
+                      aria-label="Computer use while sharing"
+                      disabled={locked || plan.executor?.actions === "agent"}
+                      value={workspace.actions ?? "desktop"}
+                      onChange={(e) =>
+                        update({
+                          workspaces: chooseWorkspace(book, workspace.agent, {
+                            actions: e.target.value as Workspace["actions"],
+                          }),
+                        })
+                      }
+                    >
+                      <option value="desktop">
+                        FastTalk · {osName} actions
+                      </option>
+                      <option value="agent">
+                        {plan.conversation} · agent tools
+                      </option>
+                    </select>
+                  </Row>
+                  <Row
+                    label="Extra knowledge"
+                    hint={
+                      workspace.knowledge === "notes"
+                        ? "Matching notes from this project go along with each question. Saved chats and activity stay out."
+                        : workspace.knowledge === "hindsight"
+                          ? "Each question is looked up in your Hindsight bank, and up to three results go along."
+                          : "The agent uses its own memory."
+                    }
+                  >
+                    <select
+                      aria-label="Additional knowledge"
+                      disabled={locked}
+                      value={workspace.knowledge ?? "native"}
+                      onChange={(e) =>
+                        update({
+                          workspaces: chooseWorkspace(book, workspace.agent, {
+                            knowledge: e.target.value as Workspace["knowledge"],
+                          }),
+                        })
+                      }
+                    >
+                      <option value="native">Agent memory only</option>
+                      <option value="notes">Matching project notes</option>
+                      <option value="hindsight" disabled={!plan.bank}>
+                        Hindsight matches
+                        {!plan.bank ? " · set a bank first" : ""}
+                      </option>
+                    </select>
+                  </Row>
+                </>
+              )}
+            </Group>
+            <ExecutorSettings book={book} locked={locked} update={update} />
+          </section>
+          <section id="models">
+            <h2>Models</h2>
+            <Providers
+              book={book}
+              update={update}
+              token={token}
+              setToken={setToken}
+            />
+          </section>
+          <section id="help">
+            <h2>Suggestions</h2>
+            <Group title="Speaking up">
+              <Row
+                label="Suggest help with errors and stalls"
+                hint="Waits for an error, a repeated problem or a missing field. Quiet while you talk or type."
+              >
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={book.assist}
+                  onChange={(e) => update({ assist: e.target.checked })}
+                />
+              </Row>
+            </Group>
+            <TaskSettings key={book.project} book={book} update={update} />
+          </section>
+          <section id="memory">
+            <h2>Memory</h2>
+            <Group title="Project">
+              <Row
+                label="What it remembers is kept per project"
+                hint={locked && "Stop the conversation to change project."}
+              >
+                <select
+                  aria-label="Project"
+                  disabled={locked}
+                  value={book.project}
+                  onChange={(e) => {
+                    update({ project: e.target.value });
+                    setNote("");
+                    setEdit("");
+                    setQuery("");
+                  }}
+                >
+                  {book.projects.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              </Row>
+              {!locked && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!project.trim()) return;
+                    setBook((b) => changeProject(b, project));
+                    setProject("");
+                    setEdit("");
+                    setNote("");
+                    setQuery("");
+                  }}
+                >
+                  <input
+                    aria-label="New project"
+                    maxLength={48}
+                    value={project}
+                    placeholder="New project"
+                    onChange={(e) => setProject(e.target.value)}
+                  />
+                  <button
+                    disabled={!project.trim() || book.projects.length >= 24}
+                  >
+                    Create
+                  </button>
+                </form>
+              )}
+            </Group>
+            <Group title="Saved automatically, in every project">
+              <Row label="Save questions and answers">
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={book.saveChats}
+                  onChange={(e) => update({ saveChats: e.target.checked })}
+                />
+              </Row>
+              <Row
+                label="Save window titles, app changes and task labels"
+                hint="Encrypted for your account on this computer. Images and recordings are never saved."
+              >
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={book.saveActivity}
+                  onChange={(e) => update({ saveActivity: e.target.checked })}
+                />
+              </Row>
+            </Group>
+            <Group title={"Remembered in " + book.project}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const next = retain(
+                    book,
+                    "note",
+                    note,
+                    "Your note",
+                    Date.now(),
+                    edit,
+                  );
+                  if (next === book) {
+                    setError("Already saved, sensitive or out of note space.");
+                    return;
+                  }
+                  setBook(next);
+                  setNote("");
+                  setEdit("");
+                  setError("");
+                }}
+              >
+                <input
+                  aria-label="Project note"
+                  maxLength={350}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Remember a fact, like “Release is Friday”"
+                />
+                <button disabled={!note.trim() || sensitive(note)}>
+                  {edit ? "Update" : "Save note"}
                 </button>
+              </form>
+              <div className="find">
+                <input
+                  aria-label="Search memory"
+                  placeholder="Search by words or meaning"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <small>
+                  {entries.length} {entries.length === 1 ? "item" : "items"}
+                </small>
               </div>
-            </article>
-          ))}
-          <button
-            className="stop"
-            onClick={() => {
-              if (!clear) {
-                setClear(true);
-                return;
-              }
-              setToken("");
-              setBook(emptyBook());
-              setNote("");
-              setEdit("");
-              setQuery("");
-              setClear(false);
-            }}
-            disabled={locked || live}
-          >
-            {clear
-              ? "Confirm erase all projects and preferences"
-              : "Erase FastTalk memory"}
-          </button>
-          {clear && <button onClick={() => setClear(false)}>Cancel</button>}
-        </section>
+              {entries.map((e) => (
+                <article key={e.id}>
+                  <div>
+                    <p>{e.text}</p>
+                    <small>
+                      {e.until ? "Previous version · " : ""}
+                      {e.source} · {new Date(e.at).toLocaleString()}
+                    </small>
+                  </div>
+                  {e.kind === "note" && !e.until && (
+                    <button
+                      className="quiet icon"
+                      title="Edit note"
+                      aria-label="Edit note"
+                      onClick={() => {
+                        setEdit(e.id);
+                        setNote(e.text);
+                      }}
+                    >
+                      <Pencil />
+                    </button>
+                  )}
+                  <button
+                    className="quiet icon"
+                    title="Forget"
+                    aria-label="Delete memory"
+                    onClick={() => {
+                      update({
+                        entries: book.entries.filter((i) => i.id !== e.id),
+                      });
+                      if (edit === e.id) {
+                        setEdit("");
+                        setNote("");
+                      }
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </article>
+              ))}
+              <MarkdownNotes key={book.project} book={book} save={setBook} />
+            </Group>
+            <Group title="Start over">
+              <Row
+                label={
+                  clear
+                    ? "This erases every project, note and preference"
+                    : "Erase everything FastTalk has saved"
+                }
+                hint={
+                  (locked || live) &&
+                  "Stop the conversation and microphone first."
+                }
+              >
+                <span className="pair">
+                  {clear && (
+                    <button type="button" onClick={() => setClear(false)}>
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => {
+                      if (!clear) {
+                        setClear(true);
+                        return;
+                      }
+                      setToken("");
+                      setBook(emptyBook());
+                      setNote("");
+                      setEdit("");
+                      setQuery("");
+                      setClear(false);
+                    }}
+                    disabled={locked || live}
+                  >
+                    {clear ? "Confirm erase" : "Erase FastTalk memory"}
+                  </button>
+                </span>
+              </Row>
+            </Group>
+          </section>
+          <section id="chats">
+            <h2>Chats</h2>
+            <KeptChats
+              chats={book.chats}
+              keep={book.keepChats}
+              set={(chats) => update({ chats })}
+              setKeep={(keepChats) => update({ keepChats })}
+              erase={erase}
+            />
+          </section>
+          <section id="computer">
+            <h2>This computer</h2>
+            <Group title={"What works on " + osName}>
+              {features.length ? (
+                features.map((f) => (
+                  <Row
+                    key={f.id}
+                    label={featureNames[f.id] ?? f.id}
+                    hint={f.detail}
+                  >
+                    <output className={f.available ? "" : "off"}>
+                      {f.available ? "Available" : "Not available"}
+                    </output>
+                  </Row>
+                ))
+              ) : (
+                <Row label="This version can’t report what it supports" />
+              )}
+            </Group>
+          </section>
+        </div>
       </div>
-      {(problem || error) && <p role="alert">{problem || error}</p>}
-    </dialog>
+    </main>
   );
 }

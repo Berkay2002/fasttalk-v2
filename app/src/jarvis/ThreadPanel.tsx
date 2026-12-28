@@ -16,19 +16,23 @@ import { errorMessage } from "../bridge";
 export function ThreadPanel({
   book,
   thread,
+  initial,
   connect,
   choose,
   close,
 }: {
   book: Book;
   thread: Thread;
+  initial?: Slot | "add";
   connect: (workspace: Workspace) => AgentSession;
   choose: (slot: Slot, transfer: boolean) => void;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [selected, setSelected] = useState<Slot>();
-  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState(
+    initial === "add" ? undefined : initial,
+  );
+  const [adding, setAdding] = useState(initial === "add");
   const [agent, setAgent] = useState<AgentId>("claude");
   const [folder, setFolder] = useState<string>();
   const [problem, setProblem] = useState("");
@@ -147,24 +151,24 @@ export function ThreadPanel({
     };
   }, []);
   return (
-    <dialog
-      className="notebook agent-settings thread-panel"
-      ref={ref}
-      onCancel={close}
-    >
-      <header className="desk-row">
-        <h2>Thread sessions</h2>
-        <button aria-label="Close sessions" onClick={close}>
+    <dialog className="agent-settings thread-panel" ref={ref} onCancel={close}>
+      <header>
+        <h2>Who are you talking to?</h2>
+        <button
+          className="quiet icon"
+          aria-label="Close sessions"
+          onClick={close}
+        >
           <X />
         </button>
       </header>
       <div className="agent-body">
         <small>
-          One transcript. Each session keeps its own tools, model and history
-          until you stop.
+          Everyone shares this thread, and keeps their own tools, model and
+          history.
         </small>
         {thread.slots.map((slot) => (
-          <div key={slot.id} className="desk-row">
+          <div key={slot.id} className="pair">
             <button
               className="session-choice"
               title={[slot.savedTitle, slot.workspace?.cwd]
@@ -191,7 +195,7 @@ export function ThreadPanel({
                         ? "Connected"
                         : slot.workspace
                           ? "Ready to connect"
-                          : "On this PC"}
+                          : "On this computer"}
                   {slot.savedTitle && " · " + slot.savedTitle}
                   {slot.workspace ? " · " + slot.workspace.cwd : ""}
                 </small>
@@ -200,6 +204,7 @@ export function ThreadPanel({
             </button>
             {slot !== thread.active && slot.workspace && (
               <button
+                className="quiet icon"
                 aria-label={"Close " + slot.name + " session"}
                 onClick={() => {
                   thread.remove(slot);
@@ -369,7 +374,7 @@ export function ThreadPanel({
         <footer>
           {problem && <p role="alert">{problem}</p>}
           <button
-            className="blue"
+            className="primary"
             disabled={loading || (adding && (!cwd || found[agent] !== ""))}
             onClick={switchTo}
           >

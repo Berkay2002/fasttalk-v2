@@ -1,4 +1,5 @@
 import type { AgentTurn } from "./evidence.ts";
+import type { Step } from "./work.ts";
 import type { Book } from "./memory.ts";
 
 export const agents = {
@@ -18,7 +19,7 @@ export type Workspace = {
 };
 export type Approval = {
   title: string;
-  options: readonly { optionId: string; name: string }[];
+  options: readonly { optionId: string; name: string; kind?: string }[];
   choose: (optionId?: string) => void;
 };
 export type Option = {
@@ -32,6 +33,7 @@ export type Option = {
 export type Controls = AgentFeatures & {
   options: Option[];
   commands: { name: string; description: string }[];
+  usage?: { used: number; size: number }; // Of its context window, in tokens.
 };
 export type SavedSession = {
   sessionId: string;
@@ -50,12 +52,17 @@ export type AgentSession = {
     text: string;
     failedTool: boolean;
     toolReport: string;
+    steps: Step[];
     input: "text" | "image" | "chat";
   }>;
   interrupt(): void;
   close(): void;
 };
-export type AgentFeatures = { image: boolean; loadSession: boolean };
+export type AgentFeatures = {
+  image: boolean;
+  loadSession: boolean;
+  files?: boolean;
+};
 
 export function capabilities(book: Book, override?: Workspace | null) {
   const workspace =

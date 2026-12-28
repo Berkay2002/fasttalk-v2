@@ -1,11 +1,28 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "title": "FastTalk",
+        "visible": false,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 17, "y": 23 },
+        "dragDropEnabled": false,
+        "width": 1280,
+        "height": 820,
+        "minWidth": 860,
+        "minHeight": 620
+      }
+    ]
+  },
   "bundle": {
     "targets": ["app", "dmg"],
     "resources": null,
     "windows": null,
     "macOS": {
-      "minimumSystemVersion": "13.0",
+      "minimumSystemVersion": "14.0",
       "entitlements": "Entitlements.plist"
     }
   }
