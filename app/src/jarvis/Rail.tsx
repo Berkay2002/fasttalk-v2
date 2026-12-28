@@ -18,7 +18,7 @@ export function Rail({
   const items = useMemo(() => marks(turns), [turns]);
   const rail = useRef<HTMLElement>(null);
   const [at, setAt] = useState<number | null>(null);
-  const [view, setView] = useState(nothing);
+  const [seenLast, setView] = useState(nothing);
   useEffect(() => {
     const el = inside.current;
     if (!el || items.length < 2) return;
@@ -61,6 +61,8 @@ export function Rail({
   if (items.length < 2) return null;
 
   const last = items.length - 1;
+  // Another chat can be shorter than the one this was measured in.
+  const view = { ...seenLast, now: Math.min(seenLast.now, last) };
   const active = at === null ? null : Math.min(at, last);
   // Two pixels each: closer than five and neighbours run together.
   const room = view.room

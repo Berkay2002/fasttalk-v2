@@ -54,7 +54,7 @@ macOS asks for Screen Recording when you first reach for the window list. Allow 
 
 - **Agents:** `FASTTALK_ADAPTER_PREFIX`, then `NPM_CONFIG_PREFIX`, then the adapter commands on PATH. An app started from a launcher has a short PATH. FastTalk therefore also looks in the npm prefix from `~/.npmrc`, nvm, fnm, Volta, mise, asdf, Bun, pnpm, Homebrew and `~/.local/bin`.
 - **Workers:** the bundled `runtime` folder first, then `llama-server`, `nemo-speech` and `kokoro-worker` on PATH. `llama-server` picks the graphics card by itself.
-- **Models:** `.cache` in the checkout for a development build. An installed app uses `~/.local/share/com.fasttalk.app` or `~/Library/Application Support/com.fasttalk.app`.
+- **Models:** `.cache` in the checkout for a development build. An installed app uses `~/.local/share/com.fasttalk.app` or `~/Library/Application Support/com.fasttalk.desktop`. The Mac has its own name because macOS takes a folder that ends in `.app` for a program and can refuse to write in it.
 
 Stopping a session ends the agent and everything it started. Workers and agents also end if FastTalk is killed. A tool that an agent detached on purpose can survive a kill of FastTalk itself, though not a normal stop.
 

@@ -504,3 +504,20 @@ dialog::backdrop {
 :root[data-pointer] summary {
   cursor: pointer;
 }
+
+/* What is left when the interface itself fails. */
+.fault {
+  color: var(--text);
+  height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.fault small {
+  max-width: 60ch;
+  color: var(--dim);
+  user-select: text;
+}

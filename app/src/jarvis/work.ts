@@ -71,6 +71,11 @@ export function fold(work: Work, u: Update): Work {
   };
   return {
     ...work,
+    // What it says before and after a step are separate pieces.
+    text:
+      old || !work.text || work.text.endsWith("\n\n")
+        ? work.text
+        : work.text + "\n\n",
     steps: old
       ? work.steps.map((s) => (s === old ? step : s))
       : [...work.steps, step].slice(-200),

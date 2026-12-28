@@ -380,7 +380,7 @@ export function Permission({
             className={o.kind === "allow_once" ? "primary" : ""}
             onClick={() => approval.choose(o.optionId)}
           >
-            {o.name}
+            {o.name.replaceAll("`", "")}
           </button>
         ))}
       </div>

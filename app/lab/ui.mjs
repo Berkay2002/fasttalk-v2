@@ -414,6 +414,39 @@ scene("models", { query: "&agent=hermes" }, async ({ page, button, shot }) => {
   await page.locator(".models button", { hasText: "Opus 4.5" }).waitFor();
   assert.equal(await page.locator(".models button").count(), 1);
 });
+// A long chat, then a new short one: the marks beside it must not look for
+// messages that are gone. Also: a question over the field hides nothing.
+scene("after", { query: "&agent=claude" }, async ({ page, button }) => {
+  for (let i = 1; i <= 6; i++) {
+    await ask(page, "What is left? " + i);
+    await page
+      .getByText("Two steps are left")
+      .nth(i - 1)
+      .waitFor();
+  }
+  const chat = page.locator(".turns");
+  const rest = () =>
+    chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  assert.ok((await rest()) <= 1, "it stopped following");
+  await ask(page, "Update the changelog");
+  await page.locator(".offer").waitFor();
+  await page.waitForTimeout(200);
+  assert.ok((await rest()) <= 1, "the question covers the chat");
+  await page.locator(".offer .primary").click();
+  await page.locator(".offer").waitFor({ state: "detached" });
+  await page.waitForTimeout(1500);
+  assert.ok((await rest()) <= 1, "it stopped following when the steps folded");
+  await button("New chat").click();
+  for (let i = 1; i <= 2; i++) {
+    await ask(page, "What is left? " + i);
+    await page
+      .getByText("Two steps are left")
+      .nth(i - 1)
+      .waitFor();
+  }
+  await page.locator(".rail").waitFor();
+  assert.equal(await page.locator(".fault").count(), 0);
+});
 scene("chats", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   const rows = page.locator(".chat:not(.project) .item > span");
   await rows.first().waitFor();

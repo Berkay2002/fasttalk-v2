@@ -481,10 +481,27 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [menu, setMenu] = useState<"all" | "chats" | false>(false);
   const [finding, setFinding] = useState(false);
   const [away, setAway] = useState(false); // Scrolled up, so don't follow.
-  const height = useRef(0);
+  const reading = useRef(false); // The same, for what happens between two draws.
+  const height = useRef(0); // Where it was scrolled to,
+  const floor = useRef(0); // and where the end was then.
+  const leave = (up: boolean) => {
+    reading.current = up;
+    setAway(up);
+  };
   const follow = () => {
     height.current = 0;
-    setAway(false);
+    leave(false);
+  };
+  const stick = () => {
+    const el = chat.current;
+    if (!el || reading.current) return;
+    const end = el.scrollHeight - el.clientHeight;
+    // You can have scrolled up since the last event that said where it is. When the
+    // chat got shorter, as when steps fold, it moved by itself.
+    if (el.scrollTop < height.current && end >= floor.current) return;
+    el.scrollTop = el.scrollHeight;
+    height.current = el.scrollTop;
+    floor.current = end;
   };
   const [quote, setQuote] = useState<{ x: number; y: number; text: string }>();
   const [zoom, setZoom] = useState(false);
@@ -970,12 +987,22 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       if (session.current) void invoke("desktop_stop");
     };
   }, []);
+  useEffect(stick, [
+    history,
+    thinking,
+    proposal,
+    progress,
+    shownWork,
+    settings,
+    chatId,
+  ]);
+  // A question above the message field takes room from the chat.
   useEffect(() => {
-    const el = chat.current;
-    // You can have scrolled up since the last event that said where it is.
-    if (el && !away && el.scrollTop >= height.current)
-      el.scrollTop = el.scrollHeight;
-  }, [history, thinking, proposal, progress, shownWork, settings, chatId]);
+    if (!chat.current) return;
+    const room = new ResizeObserver(stick);
+    room.observe(chat.current);
+    return () => room.disconnect();
+  }, [settings]);
   // The chat list follows the conversation. A chat exists once you have asked.
   useEffect(() => {
     const last = history.at(-1);
@@ -1247,7 +1274,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     } finally {
       if (compact) await size(false);
       setBusy(false);
-      void refresh();
+      if (os !== "macos") void refresh();
     }
   }
   function cancel() {
@@ -2618,7 +2645,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       "View",
       ["Mod+Shift+G"],
       () => show("changes"),
-      !canChange && "No file changes in this chat",
+      !canChange && "No file changes reported",
     ],
     [
       "mini",
@@ -3218,7 +3245,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               workspace.cwd.split(/[/\\]/).filter(Boolean).at(-1) ??
               "Choose folder…"
             }
-            tip={workspace.cwd || "Where " + plan.conversation + " works"}
+            tip={
+              active
+                ? workspace.cwd + " · A new chat can use another folder"
+                : workspace.cwd || "Where " + plan.conversation + " works"
+            }
             off={active || !loaded}
             onClick={() => void chooseFolder(workspace.agent)}
           />
@@ -3631,12 +3662,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             onScroll={(e) => {
               const box = e.currentTarget;
               // Moving up means reading, so an answer must not pull it back down.
-              const up = box.scrollTop < height.current;
+              const end = box.scrollHeight - box.clientHeight;
+              const up = box.scrollTop < height.current && end >= floor.current;
               height.current = box.scrollTop;
-              setAway(
-                box.scrollHeight - box.scrollTop - box.clientHeight >
-                  (up ? 1 : 60),
-              );
+              floor.current = end;
+              const left = end - box.scrollTop;
+              // Text can also have grown since it was moved to the end.
+              if (up) leave(left > 1);
+              else if (left <= 60) leave(false);
               setQuote(undefined);
             }}
             onPointerDown={() => setQuote(undefined)}

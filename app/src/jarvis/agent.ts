@@ -110,10 +110,10 @@ export function connectAgent(
         return update({ options: adaptOptions(u.configOptions) });
       if (u.sessionUpdate === "available_commands_update")
         return update({
-          commands: u.availableCommands.map((c) => ({
-            name: c.name,
-            description: c.description,
-          })),
+          commands: u.availableCommands
+            // These end the agent's sign-in or program, not something in a chat.
+            .filter((c) => !/^\/?(log-?(in|out)|quit|exit)$/i.test(c.name))
+            .map((c) => ({ name: c.name, description: c.description })),
         });
       if (u.sessionUpdate === "usage_update")
         return update({ usage: { used: u.used, size: u.size } });
@@ -124,8 +124,8 @@ export function connectAgent(
         u.sessionUpdate === "agent_message_chunk" &&
         u.content.type === "text"
       ) {
-        text += u.content.text;
-        if (text.length > 100000) {
+        text = work.text;
+        if (text.length >= 100000) {
           connection.close();
           return;
         }

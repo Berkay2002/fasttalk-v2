@@ -209,6 +209,21 @@ test("agent updates fold into steps, a plan and file changes", () => {
   assert.equal(duration(125000), "2m 5s");
 });
 
+test("what an agent says around a step does not run together", () => {
+  const say = (text: string) => ({
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text },
+  });
+  const w = [
+    say("Checking "),
+    say("the files."),
+    { sessionUpdate: "tool_call", toolCallId: "a", title: "ls" },
+    { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed" },
+    { sessionUpdate: "tool_call", toolCallId: "b", title: "cat" },
+    say("There are two."),
+  ].reduce(fold, noWork);
+  assert.equal(w.text, "Checking the files.\n\nThere are two.");
+});
 test("the diff is smallest and keeps both line numbers", () => {
   const lines = diff("a\nb\nc\nd\n", "a\nx\nc\nd\ne\n");
   assert.equal(

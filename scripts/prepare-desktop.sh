@@ -11,7 +11,7 @@ for option in "$@"; do
     --voice) voice=1 ;;
     --install)
       case "$(uname -s)" in
-        Darwin) dest="$HOME/Library/Application Support/com.fasttalk.app" ;;
+        Darwin) dest="$HOME/Library/Application Support/com.fasttalk.desktop" ;;
         *) dest="${XDG_DATA_HOME:-$HOME/.local/share}/com.fasttalk.app" ;;
       esac
       ;;
