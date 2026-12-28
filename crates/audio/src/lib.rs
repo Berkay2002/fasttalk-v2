@@ -30,7 +30,7 @@ pub struct AudioConfig {
 impl Default for AudioConfig {
     fn default() -> Self {
         Self {
-            start_muted:false,
+            start_muted: false,
             aec_stream_delay_ms: 40,
             input_device_id: None,
             output_device_id: None,
@@ -226,7 +226,7 @@ impl AudioEngine {
             HeapRb::<f32>::new(RING_CAPACITY_SAMPLES).split();
         let (asr_producer, asr_consumer) = HeapRb::<f32>::new(ASR_RING_CAPACITY_SAMPLES).split();
         let shared = Arc::new(SharedState::new());
-        shared.muted.store(config.start_muted,Ordering::Release);
+        shared.muted.store(config.start_muted, Ordering::Release);
 
         let input_channels = input_config.channels() as usize;
         let input_shared = shared.clone();
