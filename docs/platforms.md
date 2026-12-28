@@ -2,7 +2,7 @@
 
 The same app and commands run on all three systems. What differs is which part of the system does the work. `desktop_support` reports what is available on the current computer and what to install when something is missing.
 
-Windows and Linux have been run. The macOS code compiles and passes the linter, but has not been run on a Mac yet. The [Mac checklist](#mac-checklist) lists what has to be tried first.
+Windows and Linux have been run. On macOS 27.3 the app builds and starts, and its windows, menus and shortcuts work. Sharing a window, filling fields, speech and agents have not been tried there yet. The [Mac checklist](#mac-checklist) lists them.
 
 | Feature | Windows | Linux | macOS 14 or later |
 | --- | --- | --- | --- |
@@ -46,9 +46,9 @@ If the Tauri CLI stops because `tauri` and `@tauri-apps/api` have different mino
 
 ## Set up macOS
 
-Install the Xcode command line tools, Node and Rust. Run the same script and commands as on Linux. The packages are an `.app` and a `.dmg`. Only Apple silicon has pinned workers.
+Install the Xcode command line tools, Node and Rust. Run the same script and commands as on Linux. The packages are an `.app` and a `.dmg`. Only Apple silicon has pinned workers. If the `.dmg` step stops because Finder does not answer, run the build with `CI=true`, which skips arranging its window.
 
-macOS asks for Screen Recording when the window list is first opened. Allow FastTalk in System Settings and restart it. Accessibility is needed to fill a field or to raise one particular window of an app. The microphone is requested when you turn it on. An unsigned build can lose these permissions every time it is rebuilt.
+macOS asks for Screen Recording when you first reach for the window list. Allow FastTalk in System Settings and restart it. Accessibility is needed to fill a field or to raise one particular window of an app. The microphone is requested when you turn it on. A build is signed only for the Mac that made it, and can lose these permissions every time it is rebuilt. To give the app to others, set `APPLE_SIGNING_IDENTITY` to a Developer ID and notarize it.
 
 ## What FastTalk looks for
 

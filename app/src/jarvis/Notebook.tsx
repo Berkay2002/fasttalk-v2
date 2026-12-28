@@ -338,7 +338,7 @@ export function Notebook({
             const end =
               box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
             const seen = Array.from(box.querySelectorAll("section")).filter(
-              (s) => end || s.offsetTop - box.offsetTop <= box.scrollTop + 90,
+              (s) => end || s.offsetTop <= box.scrollTop + 90,
             );
             setHere(seen.at(-1)?.id ?? sections[0][0]);
           }}

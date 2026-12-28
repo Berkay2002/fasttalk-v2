@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { marks, seen, share } from "../src/jarvis/marks.ts";
 import { defaults, readPrefs, textOn } from "../src/prefs.ts";
-import { combos, keysOf, showKeys, usable } from "../src/shortcuts.ts";
+import {
+  combos,
+  findCommand,
+  keysOf,
+  showKeys,
+  usable,
+} from "../src/shortcuts.ts";
 import {
   asMarkdown,
   exchanges,
@@ -67,6 +73,19 @@ test("shortcuts work on other keyboard layouts", () => {
   );
   // Dvorak: the letter typed counts, not the place.
   assert(combos(key("k", "KeyV", "c"), "linux").includes("Mod+K"));
+  // The Swedish - sits where / is on a US keyboard, and + where - is.
+  const commands = ["Mod+/", "Mod+=", "Mod+-"].map((k) => ({
+    id: k,
+    title: "",
+    group: "",
+    keys: [k],
+    run() {},
+  }));
+  const run = (e: ReturnType<typeof key>) => findCommand(commands, e, {})?.id;
+  assert.equal(run(key("-", "Slash", "c")), "Mod+-");
+  assert.equal(run(key("+", "Minus", "c")), "Mod+=");
+  assert.equal(run(key("/", "Digit7", "cs")), "Mod+/");
+  assert.equal(run(key("+", "Equal", "cs")), "Mod+=");
   assert.equal(showKeys("Mod+Shift+ArrowLeft", "macos"), "⇧⌘←");
   assert.equal(showKeys("Mod+Alt+B", "windows"), "Ctrl+Alt+B");
   assert(!usable("K") && !usable("Shift+K") && usable("F5"));

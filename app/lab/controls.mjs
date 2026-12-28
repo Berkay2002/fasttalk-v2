@@ -24,6 +24,7 @@ export async function source(page, kind) {
     await page.waitForTimeout(100);
   }
   await picker.waitFor();
+  await picker.hover(); // A Mac reads the list first when you reach for it.
   return picker;
 }
 // Sending the first message starts it too. This is for when nothing is asked yet.

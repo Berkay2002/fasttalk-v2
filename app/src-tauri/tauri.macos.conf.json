@@ -23,6 +23,7 @@
     "windows": null,
     "macOS": {
       "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
       "entitlements": "Entitlements.plist"
     }
   }

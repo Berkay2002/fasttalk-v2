@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { toast } from "./components/Overlay";
 import { getPrefs } from "./prefs";
-import { combos, keysOf, type Command } from "./shortcuts";
+import { findCommand, type Command } from "./shortcuts";
 
 export function useShortcuts(commands: Command[]) {
   const latest = useRef(commands);
@@ -16,10 +16,7 @@ export function useShortcuts(commands: Command[]) {
         document.querySelector("dialog[open]")
       )
         return;
-      const pressed = combos(e);
-      const found = latest.current.find((c) =>
-        keysOf(c, getPrefs().keys).some((k) => pressed.includes(k)),
-      );
+      const found = findCommand(latest.current, e, getPrefs().keys);
       if (!found) return;
       e.preventDefault();
       if (typeof found.off === "string") toast(found.off);

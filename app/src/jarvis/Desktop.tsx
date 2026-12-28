@@ -896,7 +896,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     book.piper,
   ]);
   useEffect(() => {
-    void refresh();
+    // A Mac asks for Screen Recording here, which can wait until you reach for the list.
+    if (os !== "macos") void refresh();
     const subscriptions = [
       listen<[string, Frame]>("desktop-frame", ({ payload: [key, f] }) => {
         if (key === session.current) callback.current.onFrame(f);

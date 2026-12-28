@@ -93,6 +93,8 @@ async function photograph(
               (el) => el.tagName + "." + (el.className.baseVal ?? el.className),
             ),
         );
+        if (await page.evaluate(() => scrollY || document.body.scrollTop))
+          problems.push(name + suffix + " scrolls the whole window");
         if (wide.length)
           problems.push(name + suffix + " overflows: " + [...new Set(wide)]);
       },
