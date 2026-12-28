@@ -1,10 +1,20 @@
 pub mod acp;
 pub mod actions;
 pub mod addons;
+#[cfg_attr(not(windows), path = "capture_unix.rs")]
 mod capture;
+#[cfg(not(windows))]
+#[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "linux/mod.rs")]
+mod os;
+pub mod programs;
 pub mod providers;
+#[cfg(not(windows))]
+mod secrets;
 pub mod shell;
 pub mod similarity;
+pub mod support;
+mod view;
 use super::{AppState, binding_model_path};
 use capture::{Camera, Line, Selection, Target};
 use fasttalk_runtime::{WorkerState, WorkerSupervisor};
@@ -73,15 +83,20 @@ impl Desktop {
 }
 
 pub fn setup(app: &tauri::App, cache: PathBuf) -> tauri::Result<()> {
-    let shortcut = app
-        .global_shortcut()
-        .on_shortcut("Ctrl+Alt+Shift+X", |app, _, event| {
-            if event.state != ShortcutState::Pressed {
-                return;
-            }
-            shell::stop(app);
-        })
-        .is_ok();
+    #[cfg(windows)]
+    let possible = true;
+    #[cfg(not(windows))]
+    let possible = os::shortcuts().is_ok();
+    let shortcut = possible
+        && app
+            .global_shortcut()
+            .on_shortcut("Ctrl+Alt+Shift+X", |app, _, event| {
+                if event.state != ShortcutState::Pressed {
+                    return;
+                }
+                shell::stop(app);
+            })
+            .is_ok();
     app.manage(Desktop {
         cache,
         session: Mutex::new(None),
@@ -92,8 +107,12 @@ pub fn setup(app: &tauri::App, cache: PathBuf) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-pub fn desktop_windows() -> Vec<Target> {
-    capture::windows()
+pub fn desktop_windows() -> Result<Vec<Target>> {
+    #[cfg(target_os = "macos")]
+    os::request_access();
+    #[cfg(not(windows))]
+    capture::ready()?;
+    Ok(capture::windows())
 }
 
 pub fn place(window: &tauri::WebviewWindow, monitor: &tauri::Monitor) -> tauri::Result<()> {
@@ -148,7 +167,7 @@ pub async fn desktop_voice(state: State<'_, AppState>) -> Result<()> {
         let kokoro = models
             .resolved_root(&profile.fallback_tts.group_id)
             .map_err(message)?
-            .ok_or("Kokoro is missing. Run scripts/Prepare-Desktop.ps1.")?;
+            .ok_or_else(|| format!("Kokoro is missing. Run {}.", crate::native::VOICE_SETUP))?;
         runtime
             .lock()
             .map_err(message)?
@@ -324,9 +343,13 @@ fn watch(
                     next = Instant::now();
                     waiting_since = Some(next);
                 }
-                Err(_) => {
+                Err(error) => {
                     *evidence.lock().map_err(message)? = Evidence::default();
-                    status("Paused · Windows could not capture this window");
+                    if cfg!(windows) {
+                        status("Paused · Windows could not capture this window");
+                    } else {
+                        status(&format!("Paused · {error}"));
+                    }
                     if rx
                         .recv_timeout(Duration::from_secs(1))
                         .is_err_and(|e| e == mpsc::RecvTimeoutError::Disconnected)
@@ -432,7 +455,14 @@ pub fn desktop_focus(
         })
         .transpose()?;
     if !capture::focus(&frame.target, rect) {
-        return Err("Windows did not confirm the requested focus change.".into());
+        return Err(if cfg!(windows) {
+            "Windows did not confirm the requested focus change."
+        } else if cfg!(target_os = "macos") {
+            "macOS did not bring that window forward. Allow FastTalk under Privacy & Security → Accessibility."
+        } else {
+            "The window manager did not bring that window forward."
+        }
+        .into());
     }
     Ok(())
 }

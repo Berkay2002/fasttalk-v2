@@ -1,6 +1,7 @@
 //! A capture belongs to a single HWND. Never fall back to copying the monitor.
+use super::view::excluded;
+pub use super::view::{Line, Selection, Target};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use windows::{
     Foundation::TypedEventHandler,
@@ -30,40 +31,6 @@ use windows::{
     },
     core::{BOOL, Interface, PWSTR, Result, factory},
 };
-
-#[derive(Clone, Debug, Serialize, PartialEq)]
-pub struct Target {
-    pub id: String,
-    pub title: String,
-    pub app: String,
-}
-
-fn excluded(app: &str, title: &str) -> bool {
-    let identity = format!("{app} {title}").to_lowercase();
-    [
-        "fasttalk-app.exe",
-        "1password",
-        "bitwarden",
-        "keepass",
-        "proton pass",
-        "credentialui",
-        "logonui",
-        "windows security",
-        "password",
-        "lösenord",
-        "inprivate",
-        "incognito",
-        "private browsing",
-        "bankid",
-        "lockapp.exe",
-        "league of legends",
-        "leagueclient",
-        "valorant",
-        "riot client",
-    ]
-    .iter()
-    .any(|name| identity.contains(name))
-}
 
 fn pid(hwnd: HWND) -> u32 {
     let mut pid = 0;
@@ -151,12 +118,6 @@ pub(super) fn resolve(id: &str) -> Option<(HWND, Target)> {
     let hwnd = HWND(id.split_once('-')?.0.parse::<usize>().ok()? as *mut _);
     let target = describe(hwnd)?;
     (target.id == id).then_some((hwnd, target))
-}
-
-pub enum Selection {
-    Window(Target),
-    SelfFocused,
-    Unavailable,
 }
 
 pub fn select(id: Option<&str>) -> Selection {
@@ -396,12 +357,6 @@ impl Drop for Stream {
     }
 }
 
-#[derive(Clone, Serialize)]
-pub struct Line {
-    pub text: String,
-    pub rect: [f32; 4],
-}
-
 impl Stream {
     pub fn read(&self, camera: &Camera) -> Result<Option<(String, Vec<Line>)>> {
         let Some(frame) = self.pending.lock().ok().and_then(|mut slot| slot.take()) else {
@@ -471,16 +426,4 @@ fn recognize(ocr: &OcrEngine, bitmap: &SoftwareBitmap) -> Result<Vec<Line>> {
         }
     }
     Ok(lines)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn protected_apps_and_titles_are_excluded() {
-        assert!(excluded("chrome.exe", "Sign in - Incognito"));
-        assert!(excluded("KeePassXC.exe", "Vault"));
-        assert!(excluded("App.exe", "Lösenord"));
-        assert!(!excluded("notepad.exe", "Shopping list"));
-    }
 }

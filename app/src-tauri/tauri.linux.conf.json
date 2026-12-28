@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "resources": null,
+    "windows": null,
+    "linux": {
+      "deb": {
+        "recommends": ["tesseract-ocr", "xdg-utils", "gnome-keyring | kwalletmanager"]
+      }
+    }
+  }
+}

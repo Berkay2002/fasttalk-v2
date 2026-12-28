@@ -1,4 +1,4 @@
-use super::{Frame, Result, addons, message};
+use super::{Frame, Result, addons, message, programs};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -177,24 +177,20 @@ async fn codex(prompt: &str, probe: bool) -> Result<String> {
         .map(std::path::PathBuf::from)
         .map(|p| p.join("Programs/OpenAI/Codex/bin/codex.exe"))
         .filter(|p| p.is_file())
-        .or_else(|| {
-            std::env::var_os("PATH").and_then(|paths| {
-                std::env::split_paths(&paths)
-                    .filter(|p| p.is_absolute())
-                    .map(|p| p.join("codex.exe"))
-                    .find(|p| p.is_file())
-            })
-        })
+        .or_else(|| programs::executable("codex"))
         .ok_or("Install Codex CLI and sign in first.")?;
     let dir = tempfile::tempdir().map_err(message)?;
     let mut command = tokio::process::Command::new(exe);
     command
         .current_dir(dir.path())
         .kill_on_drop(true)
-        .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    #[cfg(not(windows))]
+    programs::as_user(command.as_std_mut());
     if probe {
         command.args(["login", "status"]);
     } else {

@@ -2,11 +2,27 @@ use fasttalk_runtime::{
     LoopbackHealthProbe, RestartPolicy, SupervisorError, WorkerSpec, WorkerStatus, WorkerSupervisor,
 };
 use serde::{Deserialize, Serialize};
+use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
+
+pub(crate) const SETUP: &str = if cfg!(windows) {
+    "scripts/Prepare-Desktop.ps1"
+} else if cfg!(debug_assertions) {
+    "scripts/prepare-desktop.sh"
+} else {
+    "scripts/prepare-desktop.sh --install"
+};
+pub(crate) const VOICE_SETUP: &str = if cfg!(windows) {
+    SETUP
+} else if cfg!(debug_assertions) {
+    "scripts/prepare-desktop.sh --voice"
+} else {
+    "scripts/prepare-desktop.sh --voice --install"
+};
 
 pub const LLM_PORT: u16 = 18_080;
 pub const SPEECH_PORT: u16 = 18_081;
@@ -278,19 +294,41 @@ impl NativeRuntime {
         )
     }
 
-    #[cfg(windows)]
-    pub(crate) fn desktop_vision(&self, cache: &Path) -> Result<WorkerSupervisor, SupervisorError> {
-        let model = cache.join("Qwen3VL-2B-Instruct-Q4_K_M.gguf");
-        let projector = cache.join("mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf");
-        if !model.is_file() || !projector.is_file() {
-            return Err(SupervisorError::InvalidSpec(
-                "Vision files missing. Run scripts/Prepare-Desktop.ps1.".into(),
-            ));
+    /// The worker shipped beside the app. Linux and macOS also accept one installed on PATH.
+    pub(crate) fn worker(&self, folder: &str, name: &str) -> Result<PathBuf, SupervisorError> {
+        let bundled = self
+            .root
+            .join("runtime")
+            .join(folder)
+            .join(format!("{name}{EXE_SUFFIX}"));
+        if cfg!(windows) || bundled.is_file() {
+            return Ok(bundled);
         }
+        crate::desktop::programs::executable(name).ok_or_else(|| {
+            let setup = if folder == "llm" { SETUP } else { VOICE_SETUP };
+            SupervisorError::InvalidSpec(format!("{name} is not installed. Run {setup}."))
+        })
+    }
+
+    pub(crate) fn vision_files(cache: &Path) -> Result<[PathBuf; 2], SupervisorError> {
+        let files = [
+            cache.join("Qwen3VL-2B-Instruct-Q4_K_M.gguf"),
+            cache.join("mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf"),
+        ];
+        if files.iter().all(|file| file.is_file()) {
+            Ok(files)
+        } else {
+            Err(SupervisorError::InvalidSpec(format!(
+                "Vision files missing. Run {SETUP}."
+            )))
+        }
+    }
+
+    pub(crate) fn desktop_vision(&self, cache: &Path) -> Result<WorkerSupervisor, SupervisorError> {
+        let [model, projector] = Self::vision_files(cache)?;
         self.language_worker(&model, Some(&projector), 8192, 1)
     }
 
-    #[cfg(windows)]
     pub(crate) fn desktop_voice(
         &mut self,
         asr: PathBuf,
@@ -324,7 +362,14 @@ impl NativeRuntime {
         context: u32,
         slots: u32,
     ) -> Result<WorkerSupervisor, SupervisorError> {
-        let executable = self.root.join("runtime/llm/llama-server.exe");
+        let executable = self.worker("llm", "llama-server")?;
+        // The Windows build is made for one CUDA card. Elsewhere llama.cpp decides what fits:
+        // Metal, CUDA, Vulkan or the processor alone.
+        let (gpu_layers, flash_attention) = if cfg!(windows) {
+            ("all", "on")
+        } else {
+            ("auto", "auto")
+        };
         let context_size = context.to_string();
         let parallel = slots.to_string();
         let port = LLM_PORT.to_string();
@@ -336,9 +381,9 @@ impl NativeRuntime {
             "--parallel",
             &parallel,
             "--gpu-layers",
-            "all",
+            gpu_layers,
             "--flash-attn",
-            "on",
+            flash_attention,
             "--reasoning",
             "off",
             "--host",
@@ -381,7 +426,7 @@ impl NativeRuntime {
     }
 
     fn build_speech(&self) -> Result<WorkerSupervisor, SupervisorError> {
-        let executable = self.root.join("runtime/asr/nemo-speech.exe");
+        let executable = self.worker("asr", "nemo-speech")?;
         let asr = &self.models.asr;
         let tts = &self.models.magpie;
         let codec = &self.models.nanocodec;
@@ -401,6 +446,13 @@ impl NativeRuntime {
             "--write-timeout",
             "3600",
         ]);
+        // Warm-up takes half a minute and more memory, and only the first sentence ever is faster.
+        #[cfg(target_os = "linux")]
+        arguments.extend(os_arguments([
+            "--no-warmup",
+            "--device",
+            &speech_device(&executable)?.0,
+        ]));
         if self.vram_admission.backend == PreferredTtsBackend::Magpie {
             arguments.extend(os_arguments([
                 "--tts-model",
@@ -437,7 +489,7 @@ impl NativeRuntime {
     }
 
     fn build_kokoro(&self) -> Result<WorkerSupervisor, SupervisorError> {
-        let executable = self.root.join("runtime/tts/kokoro-worker.exe");
+        let executable = self.worker("tts", "kokoro-worker")?;
         let model_dir = &self.models.kokoro;
         let port = KOKORO_PORT.to_string();
         let arguments = os_arguments([
@@ -652,7 +704,48 @@ fn os_arguments<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Vec<OsStrin
     arguments.into_iter().map(OsString::from).collect()
 }
 
+/// Left to itself nemo-speech takes the first graphics device, often the slow one inside the
+/// processor. Returns the device to use and whether it is a separate graphics card.
+#[cfg(target_os = "linux")]
+pub(crate) fn speech_device(executable: &Path) -> Result<(String, bool), SupervisorError> {
+    let mut command = Command::new(executable);
+    let report = crate::desktop::programs::as_user(&mut command)
+        .args(["--json", "doctor"])
+        .output()?;
+    pick_device(&report.stdout).ok_or_else(|| {
+        SupervisorError::InvalidSpec(
+            "Live speech needs a graphics card with a Vulkan driver. The processor alone cannot keep up.".into(),
+        )
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn pick_device(report: &[u8]) -> Option<(String, bool)> {
+    let report: serde_json::Value = serde_json::from_slice(report).ok()?;
+    let devices = report["devices"].as_array()?;
+    ["gpu", "integrated-gpu"].iter().find_map(|kind| {
+        let device = devices.iter().find(|device| device["type"] == *kind)?;
+        // Listed as "Vulkan1", expected as "vulkan:1".
+        let name = device["name"].as_str()?.to_lowercase();
+        let split = name.find(|c: char| c.is_ascii_digit())?;
+        let (backend, number) = name.split_at(split);
+        Some((format!("{backend}:{number}"), *kind == "gpu"))
+    })
+}
+
 fn worker_environment(root: &Path) -> Vec<(OsString, OsString)> {
+    #[cfg(not(windows))]
+    if let Some(bundle) = std::env::var_os("APPDIR") {
+        // The workers bring their own libraries. Those of an AppImage would replace them.
+        let variables = std::env::vars_os().filter(|(name, _)| name == "LD_LIBRARY_PATH");
+        return crate::desktop::programs::bundled(variables, Path::new(&bundle))
+            .into_iter()
+            .map(|(name, rest)| (name, rest.unwrap_or_default()))
+            .collect();
+    }
+    if cfg!(not(windows)) {
+        return Vec::new();
+    }
     let cuda = root.join("runtime/cuda-13.3");
     let mut path = cuda.into_os_string();
     if let Some(existing) = std::env::var_os("PATH") {
@@ -672,6 +765,15 @@ mod tests {
     use fasttalk_runtime::WorkerState;
     use std::time::Instant;
     use tokio::sync::mpsc;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn speech_prefers_a_separate_graphics_card() {
+        let report = br#"{"devices":[{"name":"Vulkan0","type":"integrated-gpu"},{"name":"Vulkan1","type":"gpu"},{"name":"CPU","type":"cpu"}]}"#;
+        assert_eq!(pick_device(report), Some(("vulkan:1".into(), true)));
+        let report = br#"{"devices":[{"name":"CPU","type":"cpu"}]}"#;
+        assert_eq!(pick_device(report), None);
+    }
 
     #[test]
     fn named_profile_selects_the_requested_model_bindings() {
@@ -910,7 +1012,6 @@ mod tests {
         panic!("native workers did not become ready: {status:?}");
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     #[ignore = "Starts real Parakeet and Kokoro workers and uses a recorded speech fixture"]
     async fn desktop_voice_loop() {

@@ -1,4 +1,3 @@
-#[cfg(windows)]
 mod desktop;
 pub mod native;
 mod orchestrator;
@@ -601,13 +600,14 @@ fn lock<'a, T>(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
-    #[cfg(windows)]
-    let builder = builder
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             desktop::shell::show(app)
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    // Windows keeps its own registry entry in desktop::shell.
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().arg("--tray").build());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -628,13 +628,18 @@ pub fn run() {
             let (legacy_model_root, runtime_root) = if cfg!(debug_assertions) {
                 (workspace.clone(), workspace)
             } else {
-                (app_data, app.path().resource_dir()?)
+                let bundled = app.path().resource_dir()?;
+                // Linux and macOS packages carry no workers. prepare-desktop.sh puts them here.
+                let runtime = if cfg!(windows) || bundled.join("runtime").is_dir() {
+                    bundled
+                } else {
+                    app_data.clone()
+                };
+                (app_data, runtime)
             };
-            #[cfg(windows)]
             desktop::setup(app, legacy_model_root.join(".cache"))?;
             app.manage(AppState::new(legacy_model_root, model_store, runtime_root)?);
             if let Some(window) = app.get_webview_window("main") {
-                #[cfg(windows)]
                 if std::env::args().any(|a| a == "--secondary") {
                     let primary = window.primary_monitor()?;
                     if let Some(monitor) = window
@@ -645,52 +650,35 @@ pub fn run() {
                         desktop::place(&window, &monitor)?;
                     }
                 }
-                if !cfg!(windows) || !std::env::args().any(|a| a == "--tray") {
+                if desktop::shell::tray(app.handle()).is_err()
+                    || !std::env::args().any(|a| a == "--tray")
+                {
                     window.show()?;
                 }
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            #[cfg(windows)]
             desktop::desktop_windows,
-            #[cfg(windows)]
+            desktop::support::desktop_support,
             desktop::shell::desktop_startup,
-            #[cfg(windows)]
             desktop::shell::desktop_hide,
-            #[cfg(windows)]
             desktop::shell::desktop_memory,
-            #[cfg(windows)]
             desktop::shell::desktop_push,
-            #[cfg(windows)]
             desktop::actions::desktop_action,
-            #[cfg(windows)]
             desktop::acp::desktop_agent_discover,
-            #[cfg(windows)]
             desktop::acp::desktop_agent_open,
-            #[cfg(windows)]
             desktop::acp::desktop_agent_write,
-            #[cfg(windows)]
             desktop::acp::desktop_agent_close,
-            #[cfg(windows)]
             desktop::addons::desktop_probe,
-            #[cfg(windows)]
             desktop::addons::desktop_recall,
-            #[cfg(windows)]
             desktop::similarity::desktop_similarity,
-            #[cfg(windows)]
             desktop::providers::desktop_provider_test,
-            #[cfg(windows)]
             desktop::desktop_start,
-            #[cfg(windows)]
             desktop::desktop_stop,
-            #[cfg(windows)]
             desktop::desktop_ask,
-            #[cfg(windows)]
             desktop::desktop_focus,
-            #[cfg(windows)]
             desktop::desktop_voice,
-            #[cfg(windows)]
             desktop::desktop_compact,
             engine_snapshot,
             engine_dispatch,
@@ -715,6 +703,10 @@ pub fn run() {
             model_import_pack,
             model_export_pack
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running FastTalk");
+        .build(tauri::generate_context!())
+        .expect("error while running FastTalk")
+        .run(|_app, _event| {
+            #[cfg(not(windows))]
+            desktop::shell::lifecycle(_app, &_event);
+        });
 }

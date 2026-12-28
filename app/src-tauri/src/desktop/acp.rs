@@ -1,8 +1,13 @@
-//! Windows transport only. The upstream ACP SDK owns the wire protocol.
-use super::{Desktop, Result, message};
+//! Process transport only. The upstream ACP SDK owns the wire protocol.
+#[cfg(not(windows))]
+use super::programs::as_user;
+use super::{Desktop, Result, message, programs::executable};
+#[cfg(not(windows))]
+use fasttalk_runtime::ProcessTree as OwnedHandle;
+#[cfg(windows)]
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::{
     env,
-    os::windows::io::{FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
@@ -16,16 +21,23 @@ use tokio::{
     process::{Child, ChildStdin, Command},
     sync::Mutex,
 };
+#[cfg(windows)]
 use windows::Win32::{Foundation::HANDLE, System::JobObjects::*};
 
 pub(super) struct Adapter {
     id: String,
     input: Arc<Mutex<ChildStdin>>,
-    _child: Child,
+    // Fields drop in order. The tree has to end before its parent is reaped.
     _tree: OwnedHandle,
+    _child: Child,
 }
 
 // Dropping a session also stops adapter children such as the Codex app server.
+#[cfg(not(windows))]
+fn process_tree(child: &Child) -> Result<OwnedHandle> {
+    OwnedHandle::new(child.id().ok_or("Agent already exited")?).map_err(message)
+}
+#[cfg(windows)]
 fn process_tree(child: &Child) -> Result<OwnedHandle> {
     let process = child.raw_handle().ok_or("Agent already exited")?;
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -47,37 +59,83 @@ fn process_tree(child: &Child) -> Result<OwnedHandle> {
     }
 }
 
-fn executable(name: &str) -> Option<PathBuf> {
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|p| p.is_absolute())
-        .map(|p| p.join(name))
-        .find(|p| p.is_file())
-}
-
 // Discovery builds launch specifications only. Never start a process just to open settings.
 fn launcher(agent: &str) -> Result<Command> {
     if agent == "hermes" {
         if let Some(path) = env::var_os("FASTTALK_HERMES_ACP").map(PathBuf::from) {
             if !path.is_absolute() || !path.is_file() {
-                return Err("FASTTALK_HERMES_ACP must point to hermes-acp.exe".into());
+                return Err(format!(
+                    "FASTTALK_HERMES_ACP must point to hermes-acp{}",
+                    env::consts::EXE_SUFFIX
+                ));
             }
             return Ok(Command::new(path));
         }
-        if let Some(path) = executable("hermes-acp.exe") {
+        if let Some(path) = executable("hermes-acp") {
             return Ok(Command::new(path));
         }
-        let path = executable("hermes.exe")
-            .ok_or("Install Hermes with ACP support and add hermes-acp.exe to PATH.")?;
+        let path = executable("hermes").ok_or_else(|| {
+            format!(
+                "Install Hermes with ACP support and add hermes-acp{} to PATH.",
+                env::consts::EXE_SUFFIX
+            )
+        })?;
         let mut cmd = Command::new(path);
         cmd.arg("acp");
         return Ok(cmd);
     }
     let (package, variable, cli) = match agent {
-        "claude" => ("claude-agent-acp", "CLAUDE_CODE_EXECUTABLE", "claude.exe"),
-        "codex" => ("codex-acp", "CODEX_PATH", "codex.exe"),
+        "claude" => ("claude-agent-acp", "CLAUDE_CODE_EXECUTABLE", "claude"),
+        "codex" => ("codex-acp", "CODEX_PATH", "codex"),
         _ => return Err("Unknown agent".into()),
     };
-    let node = executable("node.exe").ok_or("Install Node.js and restart FastTalk.")?;
+    let node = executable("node").ok_or("Install Node.js and restart FastTalk.")?;
+    let script = adapter(package)?;
+    // npm links the script itself. Other package managers install a runnable shim.
+    let mut cmd = if script.extension().is_some_and(|e| e == "js") {
+        let mut cmd = Command::new(node);
+        cmd.arg(script);
+        cmd
+    } else {
+        Command::new(script)
+    };
+    if env::var_os(variable).is_none()
+        && let Some(path) = executable(cli)
+    {
+        cmd.env(variable, path);
+    }
+    Ok(cmd)
+}
+
+fn missing(package: &str) -> String {
+    format!("Missing agent adapter. Run npm install -g @agentclientprotocol/{package}")
+}
+
+/// A chosen prefix wins. Otherwise use the command that a global npm install puts on PATH.
+#[cfg(not(windows))]
+fn adapter(package: &str) -> Result<PathBuf> {
+    let prefix = [
+        "FASTTALK_ADAPTER_PREFIX",
+        "NPM_CONFIG_PREFIX",
+        "npm_config_prefix",
+    ]
+    .iter()
+    .find_map(env::var_os)
+    .map(PathBuf::from)
+    .filter(|p| p.is_absolute());
+    let script = Path::new("node_modules/@agentclientprotocol")
+        .join(package)
+        .join("dist/index.js");
+    prefix
+        .into_iter()
+        .flat_map(|root| [root.join("lib").join(&script), root.join(&script)])
+        .find(|path| path.is_file())
+        .or_else(|| executable(package)?.canonicalize().ok())
+        .ok_or_else(|| missing(package))
+}
+
+#[cfg(windows)]
+fn adapter(package: &str) -> Result<PathBuf> {
     let root = env::var_os("FASTTALK_ADAPTER_PREFIX")
         .or_else(|| env::var_os("NPM_CONFIG_PREFIX"))
         .map(PathBuf::from)
@@ -89,18 +147,9 @@ fn launcher(agent: &str) -> Result<Command> {
         .join(package)
         .join("dist/index.js");
     if !script.is_file() {
-        return Err(format!(
-            "Missing agent adapter. Run npm install -g @agentclientprotocol/{package}"
-        ));
+        return Err(missing(package));
     }
-    let mut cmd = Command::new(node);
-    if env::var_os(variable).is_none()
-        && let Some(path) = executable(cli)
-    {
-        cmd.env(variable, path);
-    }
-    cmd.arg(script);
-    Ok(cmd)
+    Ok(script)
 }
 
 #[tauri::command]
@@ -116,11 +165,14 @@ fn command(agent: &str, cwd: &Path) -> Result<Command> {
     cmd.env_remove("FASTTALK_ADAPTER_PREFIX")
         .env_remove("FASTTALK_HERMES_ACP")
         .current_dir(cwd)
-        .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    #[cfg(not(windows))]
+    as_user(cmd.process_group(0).as_std_mut());
     Ok(cmd)
 }
 
@@ -143,6 +195,9 @@ pub fn desktop_agent_open(
     if session.agents.len() >= 5 || session.agents.iter().any(|a| a.id == id) {
         return Err("Agent already connected.".into());
     }
+    // Unix pipes register with the async runtime, which this thread is not part of.
+    #[cfg(not(windows))]
+    let _runtime = tauri::async_runtime::handle().inner().enter();
     let mut child = cmd.spawn().map_err(message)?;
     let tree = process_tree(&child)?;
     let input = child.stdin.take().ok_or("No agent input")?;
@@ -150,8 +205,8 @@ pub fn desktop_agent_open(
     session.agents.push(Adapter {
         id,
         input: Arc::new(Mutex::new(input)),
-        _child: child,
         _tree: tree,
+        _child: child,
     });
     tauri::async_runtime::spawn(async move {
         let mut bytes = [0u8; 16384];

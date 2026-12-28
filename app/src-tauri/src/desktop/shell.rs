@@ -1,14 +1,18 @@
 use super::{AppState, Desktop, Result, message};
+#[cfg(not(windows))]
+use super::{os, secrets::protect};
 use tauri::{
     AppHandle, Emitter, Manager, State,
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(windows)]
 use windows::Win32::{
     Foundation::{HLOCAL, LocalFree},
     Security::Cryptography::*,
 };
+#[cfg(windows)]
 use winreg::{RegKey, enums::*};
 
 pub fn show(app: &AppHandle) {
@@ -49,7 +53,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         .separator()
         .text("quit", "Quit FastTalk")
         .build()?;
-    TrayIconBuilder::with_id("companion")
+    let icon = TrayIconBuilder::with_id("companion")
         .icon(app.default_window_icon().unwrap().clone())
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -71,19 +75,87 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             ) {
                 show(icon.app_handle())
             }
-        })
-        .build(app)?;
-    if std::env::args().any(|a| a == "--tray") {
+        });
+    #[cfg(not(target_os = "linux"))]
+    icon.build(app)?;
+    // The indicator library is loaded at run time and panics when it is not installed.
+    #[cfg(target_os = "linux")]
+    if !std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| icon.build(app)))
+        .is_ok_and(|icon| icon.is_ok())
+    {
+        log::warn!("no system tray: install libayatana-appindicator3");
+        return Ok(());
+    }
+    if std::env::args().any(|a| a == "--tray") && tray(app.handle()).is_ok() {
         app.get_webview_window("main").unwrap().hide()?;
     }
     Ok(())
 }
 
+/// Hiding is only safe while something on screen can show FastTalk again.
+pub fn tray(app: &AppHandle) -> Result<()> {
+    app.tray_by_id("companion")
+        .ok_or("FastTalk has no tray icon. Install libayatana-appindicator3.")?;
+    #[cfg(target_os = "linux")]
+    os::tray()?;
+    Ok(())
+}
+
+/// Windows ends workers and agents through their job objects. Elsewhere they would outlive us.
+#[cfg(not(windows))]
+pub fn lifecycle(app: &AppHandle, event: &tauri::RunEvent) {
+    use tauri::RunEvent;
+    use tokio::signal::unix::{SignalKind, signal};
+    match event {
+        RunEvent::Ready => {
+            for kind in [
+                SignalKind::terminate(),
+                SignalKind::interrupt(),
+                SignalKind::hangup(),
+            ] {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(mut signal) = signal(kind) {
+                        signal.recv().await;
+                        app.exit(0);
+                    }
+                });
+            }
+        }
+        RunEvent::Exit => {
+            app.state::<Desktop>().stop();
+            if let Ok(mut runtime) = app.state::<AppState>().runtime.lock() {
+                let _ = runtime.stop();
+            }
+        }
+        // A click on the Dock icon has to bring a hidden window back.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show(app),
+        _ => {}
+    }
+}
+
 #[tauri::command]
 pub fn desktop_hide(window: tauri::WebviewWindow) -> Result<()> {
+    tray(window.app_handle())?;
     window.hide().map_err(message)
 }
 
+// shortcut: any FastTalk entry counts as ours, compare its path if two installs ever coexist.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn desktop_startup(app: AppHandle, enable: Option<bool>) -> Result<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    let startup = app.autolaunch();
+    match enable {
+        Some(true) => startup.enable().map_err(message)?,
+        Some(false) => startup.disable().map_err(message)?,
+        None => {}
+    }
+    startup.is_enabled().map_err(message)
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub fn desktop_startup(enable: Option<bool>) -> Result<bool> {
     let key = RegKey::predef(HKEY_CURRENT_USER)
@@ -121,6 +193,8 @@ pub fn desktop_push(app: AppHandle, enable: bool) -> Result<()> {
     if !enable {
         return Ok(());
     }
+    #[cfg(not(windows))]
+    os::shortcuts()?;
     shortcuts
         .on_shortcut(PUSH, |app, _, event| {
             let down = event.state == ShortcutState::Pressed;
@@ -136,7 +210,8 @@ pub fn desktop_push(app: AppHandle, enable: bool) -> Result<()> {
 }
 
 // Windows DPAPI binds the local notebook to this Windows user.
-fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
+#[cfg(windows)]
+pub(super) fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB {
         cbData: bytes.len() as u32,
         pbData: bytes.as_ptr().cast_mut(),
@@ -171,7 +246,14 @@ fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     }
 }
 
-#[tauri::command]
+#[cfg(windows)]
+const NOTEBOOK: &str = "companion.dpapi";
+#[cfg(not(windows))]
+const NOTEBOOK: &str = "companion.sealed";
+
+// Off Windows the keychain may ask for a password, which must not freeze the main thread.
+#[cfg_attr(windows, tauri::command)]
+#[cfg_attr(not(windows), tauri::command(async))]
 pub fn desktop_memory(
     app: AppHandle,
     desktop: State<Desktop>,
@@ -180,7 +262,7 @@ pub fn desktop_memory(
     let _guard = desktop.notebook.lock().map_err(message)?;
     let dir = app.path().app_local_data_dir().map_err(message)?;
     std::fs::create_dir_all(&dir).map_err(message)?;
-    let path = dir.join("companion.dpapi");
+    let path = dir.join(NOTEBOOK);
     let temp = dir.join("companion.new");
     if let Some(data) = save {
         if data.is_empty() {
@@ -207,7 +289,7 @@ pub fn desktop_memory(
         .map_err(message)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     #[test]
     fn notebook_round_trip() {

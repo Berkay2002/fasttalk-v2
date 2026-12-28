@@ -506,7 +506,6 @@ async fn run_turn(
             if cancellation.is_cancelled() {
                 return Err(PipelineError::Cancelled);
             }
-            #[cfg(windows)]
             if piper {
                 let result = tokio::select! {
                     _=cancellation.cancelled()=>return Err(PipelineError::Cancelled),

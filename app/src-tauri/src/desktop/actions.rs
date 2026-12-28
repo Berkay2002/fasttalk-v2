@@ -1,11 +1,14 @@
-use super::{
-    Desktop, Result,
-    capture::{self, Target},
-    message,
-};
+#[cfg(windows)]
+use super::capture::{self, Target};
+#[cfg(not(windows))]
+use super::os;
+use super::{Desktop, Result, message};
 use serde::Deserialize;
-use std::{os::windows::fs::MetadataExt, path::PathBuf, process::Command};
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+use std::{path::PathBuf, process::Command};
 use tauri::{AppHandle, Manager, State};
+#[cfg(windows)]
 use windows::{
     Win32::{
         System::{Com::*, Variant::VARIANT},
@@ -23,6 +26,7 @@ pub enum Action {
     Fill { field: String, value: String },
 }
 
+#[cfg(windows)]
 fn application(name: &str) -> Result<&'static str> {
     match name {
         "calculator" => Ok("System32/calc.exe"),
@@ -60,6 +64,7 @@ fn check_field(field: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn fill(
     target: &Target,
     field: &str,
@@ -140,6 +145,22 @@ fn fill(
     Err("The app did not confirm the value. Check the field.".into())
 }
 
+#[cfg(not(windows))]
+use os::fill;
+
+/// Hidden and system files, and links that could lead outside the folder.
+fn skip(entry: &std::fs::DirEntry, meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        let _ = entry;
+        meta.file_attributes() & (0x400 | 0x2 | 0x4) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.is_symlink() || entry.file_name().as_encoded_bytes().starts_with(b".")
+    }
+}
+
 fn search(root: PathBuf, query: &str) -> Result<String> {
     let needle = query.trim().to_lowercase();
     if needle.len() < 2 || needle.len() > 100 {
@@ -161,7 +182,7 @@ fn search(root: PathBuf, query: &str) -> Result<String> {
                 break 'dirs;
             }
             let Ok(meta) = entry.metadata() else { continue };
-            if meta.file_attributes() & (0x400 | 0x2 | 0x4) != 0 {
+            if skip(&entry, &meta) {
                 continue;
             }
             if meta.is_dir() {
@@ -193,6 +214,21 @@ fn search(root: PathBuf, query: &str) -> Result<String> {
         results.push("Partial results · search limit or inaccessible folder.".into())
     }
     Ok(results.join("\n"))
+}
+
+fn start(mut command: Command) -> Result<()> {
+    #[cfg(not(windows))]
+    super::programs::as_user(&mut command);
+    let child = command.spawn().map_err(message)?;
+    // Unix keeps a finished child as a zombie until its parent collects it.
+    #[cfg(not(windows))]
+    std::thread::spawn({
+        let mut child = child;
+        move || child.wait()
+    });
+    #[cfg(windows)]
+    drop(child);
+    Ok(())
 }
 
 #[tauri::command]
@@ -232,13 +268,16 @@ pub async fn desktop_action(
         if !active() {
             return Err("View changed.".into());
         }
+        #[cfg(windows)]
         let launch = |name: &str| -> Result<Command> {
             let root = std::env::var_os("SystemRoot").ok_or("Could not locate Windows.")?;
             Ok(Command::new(PathBuf::from(root).join(application(name)?)))
         };
+        #[cfg(not(windows))]
+        let launch = os::application;
         match action {
             Action::Open { app: name } => {
-                launch(&name)?.spawn().map_err(message)?;
+                start(launch(&name)?)?;
                 Ok(format!("Requested {name}."))
             }
             Action::Folder { folder } => {
@@ -248,12 +287,27 @@ pub async fn desktop_action(
                     "desktop" => app.path().desktop_dir(),
                     _ => return Err("Unknown folder.".into()),
                 }
-                .map_err(message)?;
-                launch("explorer")?.arg(path).spawn().map_err(message)?;
+                .map_err(|_| format!("This account has no {folder} folder."))?;
+                #[cfg(windows)]
+                let mut opener = launch("explorer")?;
+                #[cfg(not(windows))]
+                let mut opener = os::opener()?;
+                opener.arg(path);
+                start(opener)?;
                 Ok(format!("Requested the {folder} folder."))
             }
-            Action::Search { query } => search(app.path().document_dir().map_err(message)?, &query),
-            Action::Fill { field, value } => fill(&target, &field, &value, active),
+            Action::Search { query } => {
+                let documents = app.path().document_dir();
+                search(
+                    documents.map_err(|_| "This account has no documents folder.")?,
+                    &query,
+                )
+            }
+            Action::Fill { field, value } => {
+                #[cfg(not(windows))]
+                check_field(&field, &value)?;
+                fill(&target, &field, &value, active)
+            }
         }
     })
     .await
@@ -265,7 +319,10 @@ mod tests {
     use super::*;
     #[test]
     fn actions_are_bounded() {
+        #[cfg(windows)]
         assert!(application("notepad").is_ok());
+        #[cfg(not(windows))]
+        use os::application;
         assert!(application("cmd.exe").is_err());
         assert!(check_field("Name", "Jo").is_ok());
         for label in ["Password", "PIN", "Card number", "Security code"] {
