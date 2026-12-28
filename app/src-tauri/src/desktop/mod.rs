@@ -3,6 +3,7 @@ pub mod actions;
 pub mod addons;
 #[cfg_attr(not(windows), path = "capture_unix.rs")]
 mod capture;
+pub mod lookup;
 #[cfg(not(windows))]
 #[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
 #[cfg_attr(not(target_os = "macos"), path = "linux/mod.rs")]

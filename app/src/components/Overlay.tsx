@@ -200,9 +200,19 @@ function MenuView({ menu }: { menu: Menu }) {
         select
           ? "[aria-checked=true]"
           : ".models :is(input, [aria-checked=true])",
-      )?.focus();
+      )?.focus({ preventScroll: !select });
     if (!el.contains(document.activeElement)) el.focus();
   }, [menu]);
+  // A long list opens at the model in use, also when it arrives later.
+  const chosen =
+    !Array.isArray(menu.items) &&
+    menu.items.models.findIndex((m) => m !== "-" && "on" in m && m.on);
+  useLayoutEffect(() => {
+    if (chosen !== false)
+      ref
+        .current!.querySelector(".models [aria-checked=true]")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [chosen]);
   const rows = () =>
     Array.from(
       ref.current!.querySelectorAll<HTMLElement>(
@@ -265,7 +275,8 @@ function MenuView({ menu }: { menu: Menu }) {
       !find ||
       (m !== "-" &&
         "label" in m &&
-        (m.label + " " + (m.hint ?? ""))
+        [m.label, m.hint, m.tip]
+          .join(" ")
           .toLowerCase()
           .includes(find.trim().toLowerCase())),
   );

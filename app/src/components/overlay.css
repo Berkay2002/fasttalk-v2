@@ -6,9 +6,7 @@
   margin: 0;
   border: 0;
   color: var(--text);
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
 }
 .menu {
   width: max-content;
@@ -149,6 +147,7 @@ kbd {
 }
 .picker .models {
   width: 244px;
+  scroll-padding: 44px 0 6px;
 }
 .picker .effort {
   width: 176px;
@@ -166,6 +165,18 @@ kbd {
   padding: 0 4px;
   border-bottom: 1px solid var(--line);
   color: var(--dim);
+}
+.picker .top {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--popover);
+  box-shadow: 0 -6px var(--popover);
+}
+.picker .effort > small:first-child em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .picker .top:focus-within {
   border-color: var(--accent);
@@ -295,9 +306,7 @@ kbd {
   max-width: min(480px, 90vw);
   padding: 4px 6px 4px 15px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
   box-shadow: var(--shadow);
   pointer-events: auto;
   transition:

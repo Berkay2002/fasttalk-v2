@@ -31,6 +31,7 @@ export type Option = {
   choices?: {
     id: string;
     name: string;
+    full?: string; // As the agent wrote it, when that is longer.
     group?: string;
     description?: string;
   }[];
@@ -38,8 +39,54 @@ export type Option = {
 // What an agent offered in its last new session, and what you picked from it.
 export type Known = { options: Option[]; picked: Record<string, string> };
 // The logo in front already says who makes it.
+const capital = (word: string) =>
+  word[0].toUpperCase() + word.slice(1).toLowerCase();
 export const shortName = (name: string) =>
-  name.replace(/^claude\s+/i, "").replace(/^x-?high$/i, "Extra high");
+  name
+    .trim()
+    // Ids in place of names: claude-opus-4-5-20251101, claude-3-5-haiku-20241022.
+    .replace(
+      /^(?:.*\/)?claude-([a-z]+)-(\d{1,2})(?:[-.](\d{1,2}))?(?:-\d{8})?$/i,
+      (_, kind, major, minor) =>
+        capital(kind) + " " + major + (minor ? "." + minor : ""),
+    )
+    .replace(
+      /^(?:.*\/)?claude-(\d)(?:[-.](\d))?-([a-z]+)(?:-\d{8})?$/i,
+      (_, major, minor, kind) =>
+        capital(kind) + " " + major + (minor ? "." + minor : ""),
+    )
+    // A model file: its folder, its ending and how it was made smaller say little.
+    .replace(/^.*[\\/](?=[^\\/]+\.gguf$)/i, "")
+    .replace(/(?:[-_.](?:i?q\d\w*|b?f16))?\.gguf$/i, "")
+    .replace(/^claude\s+/i, "")
+    .replace(/^x-?high$/i, "Extra high");
+// Short names for what an agent lets you choose. Some agents put the provider in
+// front: "Anthropic · claude-opus-5-6". Two that get the same name keep their own.
+type Choice = NonNullable<Option["choices"]>[number];
+export function named(choices: Choice[], models: boolean): Choice[] {
+  const list = choices.map((c) => {
+    const [, group, rest] =
+      (models && !c.group && c.name.match(/^(.+?) · (.+)$/)) || [];
+    const own = rest ?? c.name;
+    return { ...c, group: group || c.group, name: shortName(own), own };
+  });
+  return list.map(({ own, ...c }) => {
+    const twins = list.filter((o) => o.name === c.name && o.group === c.group);
+    const name = twins.length > 1 ? own : c.name;
+    return name === own ? { ...c, name } : { ...c, name, full: own };
+  });
+}
+// Whose logo a model gets, when its name tells. "" is the one on this computer.
+export function makerOf(c: Choice): AgentId | "" | undefined {
+  const text = [c.group, c.id, c.name].join(" ");
+  return /claude|anthropic/i.test(text)
+    ? "claude"
+    : /\bgpt|openai/i.test(text)
+      ? "codex"
+      : /qwen/i.test(text)
+        ? ""
+        : undefined;
+}
 export const isDefault = (name: string) => /^default\b/i.test(name);
 export const tuned = (options: Option[] = []) =>
   options.filter(

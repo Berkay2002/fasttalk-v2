@@ -13,6 +13,7 @@ import {
   isDefault,
   defaultName,
   withPicks,
+  makerOf,
   modelLabel,
   agentMessage,
   type Controls,
@@ -87,6 +88,8 @@ import { Composer, type Suggestion } from "./Composer";
 import { textFile, type Attachment } from "./attachments";
 import { CommandMenu, type Entry } from "./CommandMenu";
 import { ChangesPanel, Tally } from "./Changes";
+import { withSkills, type Sign } from "./lookup";
+import { useLookup } from "./useLookup";
 import { Context, Details, Line, Pick } from "./Details";
 import { Find } from "./Find";
 import { Plan, Working } from "./WorkSteps";
@@ -446,6 +449,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [finding, setFinding] = useState(false);
   const [away, setAway] = useState(false); // Scrolled up, so don't follow.
   const height = useRef(0);
+  const follow = () => {
+    height.current = 0;
+    setAway(false);
+  };
   const [quote, setQuote] = useState<{ x: number; y: number; text: string }>();
   const [zoom, setZoom] = useState(false);
   const [full, setFull] = useState(false);
@@ -521,7 +528,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     const view = f ? session.current + "-" + f.seq : undefined;
     const owner = thread.current?.active.id;
     const id = crypto.randomUUID();
-    if (turn.who === "You") setAway(false);
+    if (turn.who === "You") follow();
     setHistory((old) => [
       ...old.slice(-199),
       { ...turn, view, owner, id, at: Date.now() },
@@ -930,8 +937,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     };
   }, []);
   useEffect(() => {
-    if (chat.current && !away)
-      chat.current.scrollTop = chat.current.scrollHeight;
+    const el = chat.current;
+    // You can have scrolled up since the last event that said where it is.
+    if (el && !away && el.scrollTop >= height.current)
+      el.scrollTop = el.scrollHeight;
   }, [history, thinking, proposal, progress, shownWork, settings, chatId]);
   // The chat list follows the conversation. A chat exists once you have asked.
   useEffect(() => {
@@ -1483,6 +1492,12 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         if (!live()) return;
         if (!q.startsWith("/") && owner?.pending.length)
           turn.handoff = owner.pending;
+        if (owner?.workspace && /\p{Sc}[\p{L}_]/u.test(q))
+          Object.assign(
+            turn,
+            withSkills(owner.workspace.agent, q, await lookup.skills()),
+          );
+        if (!live()) return;
         const answer = await client.ask(turn);
         if (live()) {
           if (owner && turn.handoff) thread.current?.delivered(owner);
@@ -2052,7 +2067,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     setProposal(null);
     setPreviewLabel("");
     setFinding(false);
-    setAway(false);
+    follow();
     setQuote(undefined);
     setChanges(false);
     if (!session.current) setFull(false);
@@ -2198,17 +2213,26 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     const wait = locked && "Wait for the answer, or stop it first";
     const options = agentOptions?.options ?? tuning;
     const rows = (o: Option, stay = false): Item[] =>
-      o.choices!.map((c) => {
+      o.choices!.flatMap((c, i, all): Item[] => {
         const usual = isDefault(c.name);
-        return {
+        const row = {
           label: usual ? "Default" : c.name,
           hint: usual && c.description ? defaultName(c.description) : undefined,
-          icon: o.category === "model" && <Logo of={workspace?.agent} />,
+          tip: c.full,
+          icon: o.category === "model" && (
+            <Logo of={makerOf(c) ?? workspace?.agent} />
+          ),
           on: c.id === o.value,
           off: wait,
           stay,
           run: () => void configure(o.id, c.id),
         };
+        // Whose models they are, when there is more than one of them.
+        return c.group &&
+          c.group !== all[i - 1]?.group &&
+          all.some((other) => other.group !== c.group)
+          ? [{ heading: c.group }, row]
+          : [row];
       });
     const model = options.find((o) => o.category === "model" && o.choices);
     const note = picking.current?.problem;
@@ -2747,7 +2771,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       label: "/" + c.name.replace(/^\//, ""),
       hint: c.description,
       icon: <SquareSlash />,
-      group: plan.conversation,
       insert: "/" + c.name.replace(/^\//, "") + " ",
     })),
     ...[
@@ -2807,7 +2830,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         icon: <Bot />,
         run: () => commands.find((c) => c.id === "agent")!.run(),
       },
-    ].map((s) => ({ group: "FastTalk", ...s })),
+    ],
   ];
   const mentions: Suggestion[] = noFiles
     ? []
@@ -2817,8 +2840,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             (e) => e.project === book.project && e.kind === "note" && !e.until,
           )
           .map((e) => ({
-            label: e.text,
-            group: "Notes",
+            label: titleOf(e.text),
+            hint: "Note",
             icon: <NotebookText />,
             run: () =>
               setAttached((old) => [...old, textFile(titleOf(e.text), e.text)]),
@@ -2828,7 +2851,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           .map((c) => ({
             label: c.title,
             hint: c.project,
-            group: "Chats",
             icon: <MessageCircle />,
             run: () =>
               setAttached((old) => [...old, textFile(c.title, asMarkdown(c))]),
@@ -2879,6 +2901,24 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   // The local model reads a short question. Agents take whole documents.
   const limit = noFiles ? 350 : 20000;
   const talksTo = active ? external : workspace;
+  const lookup = useLookup(talksTo);
+  const matching = (list: Suggestion[], query: string) => {
+    const q = query.toLowerCase();
+    const named = (s: Suggestion) => s.label.toLowerCase().includes(q);
+    return list
+      .filter((s) => named(s) || s.hint?.toLowerCase().includes(q))
+      .sort((a, b) => Number(named(b)) - Number(named(a)));
+  };
+  const offer = (sign: Sign, query: string) =>
+    sign === "/"
+      ? matching(slash, query)
+      : sign === "@"
+        ? [
+            // A few of these, so the files stay in sight.
+            ...matching(mentions, query).slice(0, talksTo?.cwd ? 5 : 40),
+            ...lookup.suggest(sign, query),
+          ]
+        : lookup.suggest(sign, query);
   const { model: modelName, effort } = modelLabel(talksTo ? tuning : []);
   const addItems = (): Item[] => [
     {
@@ -2905,10 +2945,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         ]
       : []),
     {
-      label: "Notes and earlier chats",
+      label: "Files, notes and earlier chats",
       icon: <NotebookText />,
       hint: "Or type @",
-      off: noFiles || (!mentions.length && "Nothing to add yet"),
+      off: noFiles,
       run: () => {
         setQuestion((v) => (v && !/\s$/.test(v) ? v + " @" : v + "@"));
         field.current?.focus();
@@ -3209,7 +3249,9 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const live = (resize = true) => (
     <button
       className={"quiet live" + (status === "Watching" ? " on" : "")}
-      title={frame?.target.title}
+      title={
+        [frame?.target.title, route].filter(Boolean).join(" · ") || undefined
+      }
       aria-label={label}
       aria-haspopup="menu"
       onClick={(e) => openMenu(e.currentTarget, sessionItems(resize))}
@@ -3467,7 +3509,20 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             </div>
           )}
           <div className="tools">
-            {(watching || paused || compact) && live()}
+            {/* The next message starts watching it, so it shows without the card too. */}
+            {!active && target && !showDetails ? (
+              <button
+                className="quiet live"
+                title={notice}
+                aria-label={"Picked: " + targetName}
+                onClick={compact ? undefined : toggleDetails}
+              >
+                <i />
+                <span>{targetName}</span>
+              </button>
+            ) : (
+              (watching || paused || compact) && live()
+            )}
             {compact ? (
               <button
                 className="quiet icon"
@@ -3632,7 +3687,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               title="Latest"
               aria-label="Scroll to the latest message"
               onClick={() => {
-                setAway(false);
+                follow();
                 chat.current?.scrollTo({ top: chat.current.scrollHeight });
               }}
             >
@@ -3869,8 +3924,9 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             working={thinking || voice.speaking}
             disabled={!usable}
             limit={limit}
-            slash={slash}
-            mentions={mentions}
+            suggest={offer}
+            look={lookup.look}
+            empty={lookup.empty}
             files={attached}
             setFiles={setAttached}
             noFiles={noFiles}
@@ -3878,7 +3934,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             placeholder={
               noFiles
                 ? "Ask anything. / commands"
-                : "Ask anything. @ notes, / commands"
+                : "Ask anything. @ files, $ skills, / commands"
             }
             top={
               (voice.listening || voice.busy) && (

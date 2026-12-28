@@ -318,6 +318,70 @@ scene("work", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await button("Continue").click();
   await page.getByText("Two steps are left").nth(1).waitFor();
 });
+// What / @ # $ and € offer, and what choosing one leaves in the message.
+scene("signs", { query: "&agent=claude" }, async ({ page, shot }) => {
+  const field = page.getByLabel("Ask Jarvis");
+  const list = page.getByRole("listbox", { name: "Suggestions" });
+  const type = async (text, first) => {
+    await field.fill("");
+    await field.pressSequentially(text);
+    await list.getByRole("option", { name: first }).first().waitFor();
+  };
+  await type("/", "Goal");
+  await shot("-commands");
+  await type("Look at @compos", "Composer.tsx");
+  await shot("-files");
+  await field.press("Tab");
+  assert.equal(
+    await field.inputValue(),
+    "Look at @app/src/jarvis/Composer.tsx ",
+  );
+  assert.equal(await list.count(), 0);
+  await type("Review #", "#31");
+  await shot("-pulls");
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  assert.equal(await field.inputValue(), "Review #30 ");
+  for (const sign of ["$", "€"]) await type("Use " + sign, "release");
+  await shot("-skills");
+  // In the middle of a message, the caret stays behind what was put in.
+  await field.fill("Use  on this");
+  await field.evaluate((el) => el.setSelectionRange(4, 4));
+  await field.pressSequentially("$rel");
+  await list.getByRole("option", { name: "release" }).waitFor();
+  await field.press("Enter");
+  await field.pressSequentially("now ");
+  assert.equal(await field.inputValue(), "Use $release now on this");
+  await field.fill("It costs $5");
+  assert.equal(await list.count(), 0);
+  await field.fill("");
+  await field.pressSequentially("$zzz");
+  await page.getByText("No matching skills").waitFor();
+  await shot("-none");
+  await field.press("Escape");
+  assert.equal(await page.locator(".suggest").count(), 0);
+});
+// Many models with long ids: short names, one contained list, opened at yours.
+scene("models", { query: "&agent=hermes" }, async ({ page, button, shot }) => {
+  await ask(page, "What is left?");
+  await page.locator(".turn.Jarvis").waitFor();
+  assert.match(await button("Agent controls").innerText(), /^Qwen3.5-9B/);
+  await button("Agent controls").click();
+  const mine = page.locator(".models [aria-checked=true]");
+  await mine.waitFor();
+  await page.waitForTimeout(200);
+  const inside = await mine.evaluate((el) => {
+    const row = el.getBoundingClientRect();
+    const list = el.closest(".models").getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  });
+  assert.ok(inside, "the model in use is out of sight");
+  assert.ok((await page.locator(".menu").boundingBox()).height < 340);
+  await shot();
+  await page.getByLabel("Search models").fill("opus-4-5");
+  await page.locator(".models button", { hasText: "Opus 4.5" }).waitFor();
+  assert.equal(await page.locator(".models button").count(), 1);
+});
 scene("chats", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   const rows = page.locator(".chat:not(.project) .item > span");
   await rows.first().waitFor();
@@ -451,6 +515,16 @@ for (const [name, size] of [
 ])
   scene(name, size, async (s) => {
     await s.shot("-start");
+    // A picked window is watched from the next message, so it is never out of sight.
+    await (await source(s.page, "Capture")).selectOption("follow");
+    const picked = s.page.getByRole("button", { name: "Picked: Follow" });
+    if (await s.page.locator(".details.over").count())
+      await s.page.locator(".composer textarea").click();
+    else await s.button("Thread details").click();
+    await picked.waitFor();
+    await s.shot("-picked");
+    await picked.click();
+    await s.page.locator(".details").waitFor();
     await watch(s);
     await ask(s.page, "What is on my screen?");
     await s.page.locator(".turn.Jarvis").waitFor();

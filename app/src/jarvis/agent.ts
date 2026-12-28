@@ -9,7 +9,7 @@ import {
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 
-import { shortName } from "./capabilities.ts";
+import { named } from "./capabilities.ts";
 import { fold, noWork, type Work } from "./work.ts";
 import {
   screenInput,
@@ -27,21 +27,16 @@ function adaptOptions(items: SessionConfigOption[]): Option[] {
     value: o.currentValue,
     choices:
       o.type === "select"
-        ? o.options.flatMap((entry): NonNullable<Option["choices"]> =>
-            "group" in entry
-              ? entry.options.map((item) => ({
-                  id: item.value,
-                  name: shortName(item.name),
-                  group: entry.name,
-                  description: item.description ?? undefined,
-                }))
-              : [
-                  {
-                    id: entry.value,
-                    name: shortName(entry.name),
-                    description: entry.description ?? undefined,
-                  },
-                ],
+        ? named(
+            o.options.flatMap((entry) =>
+              ("group" in entry ? entry.options : [entry]).map((item) => ({
+                id: item.value,
+                name: item.name,
+                group: "group" in entry ? entry.name : undefined,
+                description: item.description ?? undefined,
+              })),
+            ),
+            o.category === "model",
           )
         : undefined,
   }));
@@ -365,6 +360,7 @@ export function connectAgent(
               text: "Attached file " + JSON.stringify(f.name) + ":\n" + f.data,
             });
         }
+        if (turn.lead) prompt.push({ type: "text", text: turn.lead });
         prompt.push({ type: "text", text: question });
         const result = await remote.request("session/prompt", {
           sessionId,

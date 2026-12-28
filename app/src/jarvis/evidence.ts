@@ -15,6 +15,7 @@ export type Evidence = {
 export type AgentTurn = {
   handoff?: Exchange[];
   question: string;
+  lead?: string; // What goes ahead of a question that opens with a command.
   files?: Attachment[];
   evidence?: Evidence;
   knowledge?: { source: string; items: string[] };

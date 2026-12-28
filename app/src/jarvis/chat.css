@@ -557,9 +557,7 @@ section > .more {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
   box-shadow: var(--shadow);
 }
 /* Your messages as marks at the left edge. Measures from T3 Code. */
@@ -658,9 +656,7 @@ section > .more {
   width: 320px;
   padding: 11px 13px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
   box-shadow: var(--shadow);
   font-size: 0.929rem;
   pointer-events: none;
@@ -685,9 +681,7 @@ section > .more {
   z-index: 8;
   translate: -50% calc(-100% - 8px);
   border: 0;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
   box-shadow: var(--shadow);
 }
 .find-bar {
@@ -700,9 +694,7 @@ section > .more {
   height: 40px;
   padding: 0 5px 0 6px;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--popover);
   box-shadow: var(--shadow);
 }
 .find-bar input {
@@ -767,22 +759,28 @@ section > .more {
 }
 
 /* Composer */
+/* What a sign offers, as a drawer that comes out of the message field. */
 .suggest {
   position: absolute;
   z-index: 9;
-  inset: auto 0 calc(100% + 8px);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  inset: auto 22px 100%;
+  border-radius: 16px 16px 0 0;
+  background: var(--popover);
   box-shadow: var(--shadow);
+  clip-path: inset(-40px -40px 0);
+  font-size: 0.857rem;
   overflow: hidden;
 }
 .suggest > div {
-  max-height: min(320px, 44vh);
+  max-height: min(288px, 44vh);
   overflow-y: auto;
   scrollbar-width: none;
-  padding: 6px;
+  padding: 4px;
+}
+.suggest > p {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--dim);
 }
 :is(.suggest, .command .found) button {
   width: 100%;
@@ -796,21 +794,6 @@ section > .more {
   background: none;
   text-align: left;
 }
-.suggest button[data-group] {
-  margin-top: 26px;
-  position: relative;
-  overflow: visible;
-}
-.suggest button[data-group]::before {
-  content: attr(data-group);
-  position: absolute;
-  bottom: 100%;
-  left: 8px;
-  height: 24px;
-  font-size: 0.929rem;
-  line-height: 24px;
-  color: var(--faint);
-}
 :is(.suggest, .command .found) button[aria-selected="true"] {
   background: var(--press);
 }
@@ -820,17 +803,45 @@ section > .more {
 :is(.suggest, .command .found) svg {
   color: var(--soft);
 }
+.suggest button {
+  flex: none;
+  font-size: inherit;
+}
 .suggest button > span {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 .suggest button > small {
-  flex: 1 1 30%;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: inherit;
+  color: var(--dim);
+}
+.suggest button > b {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
   color: var(--faint);
+}
+.suggest b svg {
+  width: 12px;
+  height: 12px;
+}
+.suggest svg.open {
+  color: var(--live);
+}
+.suggest svg.merged {
+  color: #a371f7;
+}
+.suggest svg.closed {
+  color: var(--bad);
 }
 .drop {
   position: absolute;

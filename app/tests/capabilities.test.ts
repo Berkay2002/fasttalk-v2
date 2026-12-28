@@ -6,7 +6,9 @@ import {
   chooseExecutor,
   delegatedRequest,
   screenInput,
+  makerOf,
   modelLabel,
+  named,
   tokens,
   shortName,
   withPicks,
@@ -314,6 +316,45 @@ test("a model shows its short name and effort, and keeps your pick", () => {
     "Extra high",
     "6.3 Astra",
   ]);
+});
+test("models are named by what they are, not by their ids", () => {
+  const list = [
+    "Anthropic · claude-fable-5",
+    "Anthropic · claude-opus-5-6",
+    "Anthropic · claude-opus-4-5-20251101",
+    "Anthropic · claude-haiku-4-5-20251001",
+    "Anthropic · claude-3-5-sonnet-20241022",
+    "OpenAI Codex · gpt-6.1",
+    "Custom endpoint · Qwen3.5-9B-Q5_K_M.gguf",
+    "Custom endpoint · /models/Gemma-4-12B-it-UD-IQ2_M.gguf",
+  ].map((name) => ({ id: name, name }));
+  assert.deepEqual(
+    named(list, true).map((c) => [c.group, c.name, makerOf(c)]),
+    [
+      ["Anthropic", "Fable 5", "claude"],
+      ["Anthropic", "Opus 5.6", "claude"],
+      ["Anthropic", "Opus 4.5", "claude"],
+      ["Anthropic", "Haiku 4.5", "claude"],
+      ["Anthropic", "Sonnet 3.5", "claude"],
+      ["OpenAI Codex", "gpt-6.1", "codex"],
+      ["Custom endpoint", "Qwen3.5-9B", ""],
+      ["Custom endpoint", "Gemma-4-12B-it-UD", undefined],
+    ],
+  );
+  // Two builds of one model must stay apart.
+  const twins = ["a-Q4_K_M.gguf", "a-Q8_0.gguf", "b.gguf"];
+  assert.deepEqual(
+    named(
+      twins.map((name) => ({ id: name, name })),
+      true,
+    ).map((c) => c.name),
+    ["a-Q4_K_M.gguf", "a-Q8_0.gguf", "b"],
+  );
+  // Only models carry their maker in front.
+  assert.equal(
+    named([{ id: "x", name: "Ask · always" }], false)[0].name,
+    "Ask · always",
+  );
 });
 test("token counts are short", () => {
   assert.deepEqual([950, 371_200, 999_600, 1_250_000].map(tokens), [

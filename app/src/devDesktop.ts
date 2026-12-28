@@ -241,6 +241,16 @@ async function writeScript(
 const agents = new Map<string, (message: Record<string, unknown>) => void>();
 let turn: number | null = null;
 const chosen: Record<string, string> = { model: "opus", effort: "high" };
+let asHermes = false;
+// Hermes names its models by provider and id, as many as you have keys for.
+const hermes = [
+  ..."fable-5-2 opus-5-6 opus-5 opus-4-8 opus-4-7 sonnet-5-6 opus-4-6 sonnet-4-6 opus-4-5-20251101 sonnet-4-5-20250929 haiku-4-5-20251001"
+    .split(" ")
+    .map((id) => "Anthropic · claude-" + id),
+  "OpenAI Codex · gpt-6.1",
+  "OpenAI Codex · gpt-6.1-codex",
+  "Custom endpoint · Qwen3.5-9B-Q5_K_M.gguf",
+].map((name) => ({ value: name, name }));
 function agentReply(id: string, data: string) {
   const send = agents.get(id);
   if (!send) return;
@@ -250,18 +260,23 @@ function agentReply(id: string, data: string) {
       id: "model",
       name: "Model",
       category: "model",
-      currentValue: chosen.model,
-      options: [
-        {
-          value: "default",
-          name: "Default (recommended)",
-          description: "Claude Opus 5.6 · For everyday tasks",
-        },
-        { value: "opus", name: "Claude Opus 5.6" },
-        { value: "fable", name: "Claude Fable 5.2" },
-        { value: "sonnet", name: "Claude Sonnet 5.6" },
-        { value: "haiku", name: "Claude Haiku 5.5" },
-      ],
+      currentValue:
+        asHermes && !hermes.some((m) => m.value === chosen.model)
+          ? hermes.at(-1)!.value
+          : chosen.model,
+      options: asHermes
+        ? hermes
+        : [
+            {
+              value: "default",
+              name: "Default (recommended)",
+              description: "Claude Opus 5.6 · For everyday tasks",
+            },
+            { value: "opus", name: "Claude Opus 5.6" },
+            { value: "fable", name: "Claude Fable 5.2" },
+            { value: "sonnet", name: "Claude Sonnet 5.6" },
+            { value: "haiku", name: "Claude Haiku 5.5" },
+          ],
     },
     {
       type: "select",
@@ -475,11 +490,54 @@ export async function desktopCommand(
       return "Done.";
     case "desktop_startup":
       return args.enable ?? false;
+    case "desktop_files":
+      return "AGENTS.md README.md app/package.json app/index.html app/src/App.tsx app/src/main.tsx app/src/theme.css app/src/jarvis/Composer.tsx app/src/jarvis/Desktop.tsx app/src/jarvis/lookup.ts app/src/assets/logo.svg app/tests/capabilities.test.ts docs/agents.md docs/design.md docs/desktop.png"
+        .split(" ")
+        .concat("docs/release notes.md");
+    case "desktop_pull_requests":
+      return [
+        [31, "Tag and publish from one button", "OPEN", true],
+        [30, "Show the release checklist in the side panel", "OPEN", false],
+        [28, "Keep chats when the app restarts", "MERGED", false],
+        [
+          27,
+          "Read window text on Wayland through the accessibility tree",
+          "MERGED",
+          false,
+        ],
+        [24, "Bundle a second speech model", "CLOSED", false],
+      ].map(([number, title, state, isDraft]) => ({
+        number,
+        title,
+        state,
+        isDraft,
+      }));
+    case "desktop_skills":
+      return [
+        [
+          "release",
+          "Tag a version, build the installers and write the notes",
+          "Project",
+        ],
+        [
+          "ui-check",
+          "Run the interface in every theme and look at the pictures",
+          "Project",
+        ],
+        [
+          "animate",
+          "Build an animation from scratch, making the decisions in the order that decides whether it feels right",
+          "Personal",
+        ],
+        ["code-review", "Look for bugs in the current changes", "Personal"],
+        ["skill-creator", "Make a new skill or improve one you have", "System"],
+      ].map(([name, description, scope]) => ({ name, description, scope }));
     case "desktop_agent_discover":
-      if (args.agent === "hermes")
+      if (args.agent === "hermes" && !location.search.includes("hermes"))
         throw "Hermes is not installed on this computer.";
       return null;
     case "desktop_agent_open": {
+      asHermes = args.agent === "hermes";
       const output = args.output as { onmessage: (bytes: ArrayBuffer) => void };
       agents.set(String(args.id), (message) =>
         output.onmessage(

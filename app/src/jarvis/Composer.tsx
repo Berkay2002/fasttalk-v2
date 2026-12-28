@@ -12,21 +12,15 @@ import { errorMessage } from "../bridge";
 import { usePrefs } from "../prefs";
 import { toast } from "../components/Overlay";
 import { pictures, readFile, textFile, type Attachment } from "./attachments";
+import { trigger, type Sign } from "./lookup";
 
 export type Suggestion = {
   label: string;
   hint?: string;
-  group: string;
   icon?: ReactNode;
-  insert?: string; // Replaces what was typed after / or @.
+  badge?: ReactNode;
+  insert?: string; // Replaces the sign and what was typed after it.
   run?: () => void;
-};
-const trigger = (text: string, caret: number) => {
-  const slash = text.match(/^\/(\S*)$/);
-  if (slash) return { sign: "/" as const, from: 0, query: slash[1] };
-  const at = text.slice(0, caret).match(/(?:^|\s)@([^\s@]*)$/);
-  if (at)
-    return { sign: "@" as const, from: caret - at[1].length - 1, query: at[1] };
 };
 
 export function Composer({
@@ -39,8 +33,9 @@ export function Composer({
   disabled,
   limit,
   placeholder,
-  slash,
-  mentions,
+  suggest,
+  look,
+  empty,
   files,
   setFiles,
   noFiles,
@@ -58,8 +53,9 @@ export function Composer({
   disabled: boolean;
   limit: number;
   placeholder: string;
-  slash: Suggestion[];
-  mentions: Suggestion[];
+  suggest: (sign: Sign, query: string) => Suggestion[];
+  look: (sign: Sign) => void; // A sign was just typed, so read what it lists.
+  empty: (sign: Sign) => string; // Said when nothing matches, or "" for no menu.
   files: Attachment[];
   setFiles: (change: (files: Attachment[]) => Attachment[]) => void;
   noFiles: string; // Why nothing can be attached, or "".
@@ -75,37 +71,41 @@ export function Composer({
   const [over, setOver] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const put = useRef(-1); // Where the caret goes in text that was filled in.
   const back = useRef(-1); // How far back the arrow keys went.
   const open = disabled ? undefined : trigger(value, caret);
-  const query = open?.query.toLowerCase() ?? "";
-  const found = open
-    ? (open.sign === "/" ? slash : mentions)
-        .filter((s) =>
-          (s.label + " " + (s.hint ?? "")).toLowerCase().includes(query),
-        )
-        .sort(
-          (a, b) =>
-            Number(b.label.toLowerCase().includes(query)) -
-            Number(a.label.toLowerCase().includes(query)),
-        )
-        .slice(0, 40)
-    : [];
-  const showing = !!found.length && closed !== value;
+  const query = open?.query ?? "";
+  const found = open ? suggest(open.sign, query) : [];
+  const nothing = open && !found.length ? empty(open.sign) : "";
+  const shown = !!open && closed !== value;
+  const showing = shown && !!found.length;
+  useEffect(() => {
+    if (open) look(open.sign);
+  }, [open?.sign, open?.from]);
   const current = Math.min(pick, found.length - 1);
   useEffect(() => setPick(0), [open?.sign, query]);
   useEffect(() => {
     list.current?.children[current]?.scrollIntoView({ block: "nearest" });
   }, [current, showing]);
-  // Chromium grows the field by itself. WebKit needs its height set.
   useLayoutEffect(() => {
     const el = field.current;
-    if (!el || CSS.supports("field-sizing", "content")) return;
+    if (!el) return;
+    if (put.current >= 0) el.setSelectionRange(put.current, put.current);
+    put.current = -1;
+    // Chromium grows the field by itself. WebKit needs its height set.
+    if (CSS.supports("field-sizing", "content")) return;
     el.style.height = "0";
     el.style.height = el.scrollHeight + "px";
   }, [value]);
   function choose(s: Suggestion) {
-    const after = value.slice(open!.sign === "/" ? value.length : caret);
-    set(value.slice(0, open!.from) + (s.insert ?? "") + after);
+    const before = value.slice(0, open!.from) + (s.insert ?? "");
+    // What is left of a command's name goes too, and one space is enough.
+    const after = value
+      .slice(caret)
+      .replace(open!.sign === "/" ? /^\S* ?/ : s.insert ? /^ / : "", "");
+    set(before + after);
+    setCaret(before.length);
+    put.current = before.length;
     s.run?.();
     field.current?.focus();
   }
@@ -157,30 +157,38 @@ export function Composer({
         void add([...e.dataTransfer.files]);
       }}
     >
-      {showing && (
+      {shown && (showing || nothing) && (
         <div className="suggest">
-          <div role="listbox" id="suggest" aria-label="Suggestions" ref={list}>
-            {found.map((s, i) => (
-              <button
-                key={s.group + s.label}
-                id={"suggest-" + i}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === current}
-                data-group={
-                  s.group !== found[i - 1]?.group ? s.group : undefined
-                }
-                onPointerMove={() => setPick(i)}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => choose(s)}
-              >
-                {s.icon}
-                <span>{s.label}</span>
-                {s.hint && <small>{s.hint}</small>}
-              </button>
-            ))}
-          </div>
+          {showing ? (
+            <div
+              role="listbox"
+              id="suggest"
+              aria-label="Suggestions"
+              ref={list}
+            >
+              {found.map((s, i) => (
+                <button
+                  key={i}
+                  id={"suggest-" + i}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === current}
+                  title={s.hint && s.hint.length > 70 ? s.hint : undefined}
+                  onPointerMove={() => setPick(i)}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => choose(s)}
+                >
+                  {s.icon}
+                  <span>{s.label}</span>
+                  <small>{s.hint}</small>
+                  {s.badge && <b>{s.badge}</b>}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p role="status">{nothing}</p>
+          )}
         </div>
       )}
       {over && <div className="drop">Drop to attach</div>}
@@ -246,6 +254,8 @@ export function Composer({
               return act(() => choose(found[current]));
             if (e.key === "Escape") return act(() => setClosed(value));
           }
+          if (shown && nothing && e.key === "Escape")
+            return act(() => setClosed(value));
           if (e.key === "Escape" && working) return act(stop);
           const mod = e.ctrlKey || e.metaKey;
           if (e.key === "Enter" && !e.altKey) {
