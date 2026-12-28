@@ -218,7 +218,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .locator(".turn.Jarvis")
       .filter({ hasText: "earliest match" })
       .waitFor();
-    await page.getByRole("checkbox", { name: /Alert me to new build/ }).check();
+    await page.getByRole("checkbox", { name: /Alert me when a build/ }).check();
     await review(true, true);
     await page
       .locator(".turn.Jarvis")

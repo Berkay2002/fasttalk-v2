@@ -3863,7 +3863,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 <span>
                   <b>{plan.conversation}</b> is working in the background
                 </span>
-                <button className="quiet" onClick={cancelBackground}>
+                <button
+                  className="quiet"
+                  aria-label="Cancel background task"
+                  onClick={cancelBackground}
+                >
                   Cancel
                 </button>
               </div>
