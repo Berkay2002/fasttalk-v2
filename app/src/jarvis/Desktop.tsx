@@ -2955,17 +2955,23 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       run: () => void end(),
     },
   ];
+  const label =
+    status === "Screen off"
+      ? external
+        ? plan.conversation
+        : "In conversation"
+      : status;
   const live = (resize = true) => (
     <button
       className={"quiet live" + (status === "Watching" ? " on" : "")}
       title={frame?.target.title}
-      aria-label={status}
+      aria-label={label}
       aria-haspopup="menu"
       onClick={(e) => openMenu(e.currentTarget, sessionItems(resize))}
     >
       <i />
       <span>
-        {status}
+        {label}
         {watching && target === "group"
           ? " · " + selected.length + " windows"
           : ""}
