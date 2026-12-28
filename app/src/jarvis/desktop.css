@@ -1236,32 +1236,91 @@ progress::-webkit-progress-value {
 .notebook .pages h2 {
   font-size: 1.714rem;
   line-height: 1.2;
-  font-weight: 400;
-  letter-spacing: -0.022em;
-  padding: 14px 0 16px;
-}
-.notebook h3 {
-  font-size: 1rem;
   font-weight: 430;
-  margin: 0 0 12px;
+  letter-spacing: -0.022em;
+  padding-top: 14px;
 }
-.notebook h2 + .group h3 {
-  margin-top: 12px;
+.notebook h2 + p {
+  color: var(--dim);
+  margin: 8px 0 32px;
+}
+.notebook h3,
+.group > summary {
+  font-size: 1rem;
+  font-weight: 500;
+  margin: 0;
+  padding-bottom: 8px;
+}
+.group > p {
+  color: var(--dim);
+  font-size: 0.929rem;
+  margin: -4px 0 0;
+  padding-bottom: 10px;
+}
+.group > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+}
+.group > summary:hover,
+.group[open] > summary {
+  color: var(--text);
+}
+/* Controls here are rectangles with a soft fill, a step calmer than the pills
+   in the chat. */
+.notebook .group :is(button, select):not(.icon, .modes *, .themes *) {
+  border-radius: 10px;
+}
+.notebook .group button:not(.quiet, .primary, .remove, .waiting, .modes *) {
+  border-color: transparent;
+  background: var(--hover);
+}
+.notebook .group select {
+  background-color: color-mix(in srgb, var(--ink) 3%, transparent);
+  border-color: var(--line);
+}
+.notebook .group button.remove {
+  border-color: transparent;
+  background: var(--bad-fill);
+  color: var(--bad);
+}
+@media (hover: hover) {
+  .notebook
+    .group
+    button:not(.quiet, .primary, .remove, .waiting, .modes *):hover:enabled {
+    background: var(--press);
+  }
+  .notebook .group select:hover:enabled {
+    background-color: var(--hover);
+  }
+  .notebook .group button.remove:hover:enabled {
+    background: color-mix(in srgb, var(--bad) 20%, transparent);
+  }
 }
 .group + .group {
-  margin-top: 34px;
+  margin-top: 40px;
 }
 .group > div {
   border-top: 1px solid var(--line);
 }
 .group > div > * {
-  padding: 13px 0;
+  padding: 12px 0;
 }
 .group > div > * + * {
   border-top: 1px solid var(--line);
 }
-.group > div:has(> textarea, > .find:only-child) {
+.group:not(:has(> h3, > summary)) > div,
+.group > div:has(> textarea),
+.group > .tools,
+.group > .tools > * + * {
   border: 0;
+}
+.group > .tools > * {
+  padding: 0 0 12px;
+}
+.group:has(> .tools) + .group {
+  margin-top: 16px;
 }
 .group > div > textarea {
   display: block;
@@ -1273,8 +1332,9 @@ progress::-webkit-progress-value {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(54%);
   align-items: center;
-  column-gap: 28px;
-  min-height: 56px;
+  column-gap: 24px;
+  row-gap: 3px;
+  min-height: 52px;
   font-size: 0.929rem;
 }
 .row > small {
@@ -1285,7 +1345,12 @@ progress::-webkit-progress-value {
   display: contents;
 }
 .row > :first-child > :first-child {
+  align-self: end;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+.row:not(:has(> small)) > :first-child > :first-child {
+  align-self: center;
 }
 .row > :first-child > :not(:first-child) {
   grid-column: 2;
@@ -1307,18 +1372,24 @@ progress::-webkit-progress-value {
 .row select {
   max-width: 100%;
 }
-/* There is more to know. Shows on the row you are at. */
-svg.why {
-  width: 14px;
-  height: 14px;
-  margin-left: 6px;
-  vertical-align: -2px;
-  color: var(--dim);
-  opacity: 0;
-  transition: opacity 120ms ease;
+.row > small > [role="status"] {
+  display: block;
+  margin-top: 3px;
+  color: var(--soft);
 }
-.row:is(:hover, :focus-within) .why {
-  opacity: 1;
+.row > small > [role="status"]:empty {
+  display: none;
+}
+/* The end of a path says the most, so the start is cut. */
+.folder code {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 0.857rem;
+  text-align: right;
 }
 /* Your own task names, two fields to a line. */
 .tasks {
@@ -1346,7 +1417,8 @@ svg.why {
 }
 .row > small {
   grid-column: 1;
-  max-width: 62ch;
+  align-self: start;
+  max-width: 584px;
   overflow-wrap: anywhere;
 }
 .row output {

@@ -525,10 +525,40 @@ scene(
       await pages.getByRole("heading", { name, exact: true }).waitFor();
       await shot("-" + name.toLowerCase().replaceAll(" ", "-"));
     }
-    // A search looks through every page.
+    // No group shares its name with a control, or a label finds two things.
+    const shared = await page.locator(".pages").evaluate((el) => {
+      const names = (of) =>
+        [...el.querySelectorAll(of)].map((e) => e.getAttribute("aria-label"));
+      const groups = names(".group[aria-label]");
+      return names("[aria-label]:not(.group)").filter((n) =>
+        groups.includes(n),
+      );
+    });
+    assert.deepEqual(shared, []);
+    // The theme you change is the one on screen, and the other side follows.
+    await go("Appearance");
+    await page.getByLabel("Color mode").getByLabel("Light").click();
+    await page.getByLabel("Accent", { exact: true }).fill("#aa3366");
+    await page.getByLabel("Color mode").getByLabel("Dark").click();
+    assert.notEqual(
+      await page.getByLabel("Accent", { exact: true }).inputValue(),
+      "#aa3366",
+    );
+    await page.getByLabel("Theme", { exact: true }).selectOption("Nord");
+    await page.getByLabel("Color mode").getByLabel("Light").click();
+    assert.equal(
+      await page.getByLabel("Accent", { exact: true }).inputValue(),
+      "#aa3366",
+      "a preset replaced a theme of your own",
+    );
+    await page.getByLabel("Color mode").getByLabel("System").click();
+    // A search looks through every page, and into what is folded.
+    await page.getByLabel("Search settings").fill("wrap code");
+    await page.getByLabel("Wrap code").waitFor();
+    await shot("-advanced");
     const search = page.getByLabel("Search settings");
     await search.fill("piper");
-    await page.getByLabel("Speak with your own Piper").waitFor();
+    await page.getByLabel("Piper voice").waitFor();
     assert.equal(await pages.count(), 1);
     await search.fill("project");
     await shot("-search");
@@ -612,7 +642,7 @@ scene(
       .getByRole("button", { name: "Agents", exact: true })
       .click();
     await s.page
-      .getByText("Stop the conversation to change these.")
+      .getByText("Stop the conversation to change these")
       .first()
       .waitFor();
     await s.shot("-locked");

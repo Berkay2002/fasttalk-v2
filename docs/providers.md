@@ -30,7 +30,7 @@ Before an API or Codex request, FastTalk asks for permission to send that questi
 
 **FastTalk · Potion 8M** uses [MinishLab’s static embedding weights](https://huggingface.co/minishlab/potion-base-8M) and a local English word-piece encoder. It combines cosine similarity with exact matches, recency and source type. The current model table stays in memory after first use. Vectors are computed on demand and never saved. Search respects project boundaries and excludes superseded notes unless you ask for history. Similarity indicates related text and can give false matches.
 
-The optional embedding adapters are separate from the vision provider. Under **Settings → Memory → Search**, choose a service and enter an installed embedding model ID. **Test** uses only sample text.
+The optional embedding adapters are separate from the vision provider. Under **Settings → Memory → Memory search**, choose a service and enter an installed embedding model ID. **Test** uses only sample text.
 
 - [Ollama](https://docs.ollama.com/api/embed) uses `127.0.0.1:11434/api/embed`. FastTalk checks the model's local embedding capability first.
 - [LM Studio](https://lmstudio.ai/docs/developer/openai-compat/embeddings) uses `127.0.0.1:1234/v1/embeddings` with an OpenAI-compatible response. Enable its local server without authentication only on a trusted device.

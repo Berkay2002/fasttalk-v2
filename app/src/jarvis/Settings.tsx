@@ -1,19 +1,21 @@
 import { isValidElement, type ReactNode } from "react";
-import { Info } from "lucide-react";
 
-// Rows under a title. A row is a label with one control, so clicking the
-// text operates it. A hint is what is so right now. A tip explains, and shows
-// when you point at the row's text.
+// Rows under a title, as in Codex and T3 Code: a short name, one plain line on
+// what it does, and one control. Clicking the name operates it. A status is
+// what a check or a service just said.
 export function Group({
   title,
+  hint,
   children,
 }: {
   title?: string;
+  hint?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="group" role={title && "group"} aria-label={title}>
       {title && <h3>{title}</h3>}
+      {hint && <p>{hint}</p>}
       <div>{children}</div>
     </div>
   );
@@ -22,12 +24,12 @@ export function Group({
 export function Row({
   label,
   hint,
-  tip,
+  status,
   children,
 }: {
   label: string;
   hint?: ReactNode;
-  tip?: string | false;
+  status?: ReactNode;
   children?: ReactNode;
 }) {
   // A button names itself. A label around it would be read out twice.
@@ -39,17 +41,47 @@ export function Row({
   return (
     <div className="row">
       <Line>
-        <span>
-          <span title={tip || undefined}>
-            {label}
-            {tip && <Info className="why" aria-hidden />}
-          </span>
-        </span>
+        <span>{label}</span>
         {children}
       </Line>
-      {tip && <span className="sr">{tip}</span>}
-      {hint && <small>{hint}</small>}
+      {(hint || status) && (
+        <small>
+          {hint}
+          {status && <span role="status">{status}</span>}
+        </small>
+      )}
     </div>
+  );
+}
+
+// A folder and the button that picks another one.
+export function Folder({
+  path,
+  name,
+  disabled,
+  pick,
+}: {
+  path?: string;
+  name: string; // "agent folder"
+  disabled: boolean;
+  pick: () => void;
+}) {
+  return (
+    <span className="pair folder">
+      {path && (
+        <code dir="rtl" title={path}>
+          <bdi>{path}</bdi>
+        </code>
+      )}
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={(path ? "Change " : "Choose ") + name}
+        onClick={pick}
+      >
+        {path ? "Change" : "Choose"}
+      </button>
+    </span>
   );
 }
 

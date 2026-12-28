@@ -114,10 +114,17 @@ export function TaskSettings({
   );
   return (
     <>
-      <Group title={"Your tasks in " + book.project}>
+      <Group
+        title="Your tasks"
+        hint={
+          "What to call your work in " +
+          book.project +
+          ", and the words on screen to look for"
+        }
+      >
         <div className="tasks">
           <span aria-hidden>Task</span>
-          <span aria-hidden>Words on screen that give it away</span>
+          <span aria-hidden>Words on screen</span>
           {/* The last line is empty, ready for the next one. */}
           {[...rows, null].slice(0, 12).map((row, i) => (
             <Fragment key={i}>
@@ -142,11 +149,11 @@ export function TaskSettings({
         </div>
       </Group>
       {!!feedback.length && (
-        <Group title="Quieted">
+        <Group title="Muted suggestions">
           {feedback.map((r) => (
             <Row
               key={r.app + r.kind}
-              label={r.app + " · " + r.kind + " suggestions"}
+              label={r.app + " · " + r.kind}
               hint={
                 r.until > Date.now()
                   ? "Quiet until " + new Date(r.until).toLocaleString()
@@ -160,7 +167,7 @@ export function TaskSettings({
                   update({ feedback: book.feedback.filter((f) => f !== r) })
                 }
               >
-                Reset
+                Unmute
               </button>
             </Row>
           ))}

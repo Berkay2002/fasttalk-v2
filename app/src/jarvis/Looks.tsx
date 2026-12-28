@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { ArchiveRestore, RotateCcw, Search, Trash2, X } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  Download,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { copy, toast } from "../components/Overlay";
 import {
   defaults,
@@ -7,6 +15,7 @@ import {
   readLook,
   setPrefs,
   usePrefs,
+  useScheme,
   type Look,
   type Prefs,
 } from "../prefs";
@@ -43,18 +52,28 @@ function Choice<T extends string>({
   );
 }
 
-function Theme({ side }: { side: "light" | "dark" }) {
-  const look = usePrefs()[side];
-  const [paste, setPaste] = useState(false);
-  const set = (patch: Partial<Look>) =>
-    setPrefs({ [side]: { ...look, ...patch } });
-  const name = Object.keys(presets).find((n) => {
+const presetOf = (look: Look, side: "dark" | "light") =>
+  Object.keys(presets).find((n) => {
     const [bg, ink, accent] = presets[n][side];
     return look.bg === bg && look.ink === ink && look.accent === accent;
   });
-  const title = side === "dark" ? "Dark theme" : "Light theme";
-  const colour = (label: string, key: "accent" | "bg" | "ink") => (
-    <Row label={label}>
+
+// The colours of the mode on screen now. A preset has a light and a dark
+// side. The other one follows, unless you made it yourself.
+function Theme() {
+  const prefs = usePrefs();
+  const side = useScheme();
+  const look = prefs[side];
+  const [paste, setPaste] = useState(false);
+  const set = (patch: Partial<Look>) =>
+    setPrefs({ [side]: { ...look, ...patch } });
+  const name = presetOf(look, side);
+  const colour = (
+    label: string,
+    key: "accent" | "bg" | "ink",
+    hint: string,
+  ) => (
+    <Row label={label} hint={hint}>
       <span className="colour">
         {key === "accent" && look.accent && (
           <button
@@ -72,7 +91,7 @@ function Theme({ side }: { side: "light" | "dark" }) {
           {look[key].toUpperCase() || "None"}
           <input
             type="color"
-            aria-label={title + " " + label.toLowerCase()}
+            aria-label={label}
             value={look[key] || "#3a83f7"}
             onChange={(e) => set({ [key]: e.target.value })}
           />
@@ -81,55 +100,54 @@ function Theme({ side }: { side: "light" | "dark" }) {
     </Row>
   );
   return (
-    <Group title={title}>
-      <Row label="Theme">
-        <span className="themes">
-          <b
-            aria-hidden
-            style={{ background: look.bg, color: look.accent || look.ink }}
-          >
-            Aa
-          </b>
-          <select
-            aria-label={title}
-            value={name ?? ""}
-            onChange={(e) => {
-              const [bg, ink, accent] = presets[e.target.value][side];
-              set({ bg, ink, accent });
-            }}
-          >
-            {!name && <option value="">Your own</option>}
-            {Object.keys(presets).map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </span>
-      </Row>
-      {colour("Accent", "accent")}
-      {colour("Background", "bg")}
-      {colour("Text", "ink")}
-      <Row label="Contrast">
-        <input
-          type="range"
-          aria-label={title + " contrast"}
-          min={0.5}
-          max={2}
-          step={0.1}
-          value={look.k}
-          onChange={(e) => set({ k: Number(e.target.value) })}
-        />
-      </Row>
-      <Row label="Share this theme">
+    <>
+      <Row label="Theme" hint="Start with a preset, then change its colors">
         <span className="pair">
           <button
             type="button"
+            className="quiet icon"
+            title="Import theme"
+            aria-label="Import theme"
+            aria-expanded={paste}
+            onClick={() => setPaste(!paste)}
+          >
+            <Download />
+          </button>
+          <button
+            type="button"
+            className="quiet icon"
+            title="Copy theme"
+            aria-label="Copy theme"
             onClick={() => copy(JSON.stringify(look), "Theme copied")}
           >
-            Copy
+            <Copy />
           </button>
-          <button type="button" onClick={() => setPaste(!paste)}>
-            Import
-          </button>
+          <span className="themes">
+            <b
+              aria-hidden
+              style={{ background: look.bg, color: look.accent || look.ink }}
+            >
+              Aa
+            </b>
+            <select
+              aria-label="Theme"
+              value={name ?? ""}
+              onChange={(e) => {
+                const sides = presets[e.target.value];
+                const of = (s: "dark" | "light") => {
+                  if (s !== side && !presetOf(prefs[s], s)) return prefs[s];
+                  const [bg, ink, accent] = sides[s];
+                  return { ...prefs[s], bg, ink, accent };
+                };
+                setPrefs({ dark: of("dark"), light: of("light") });
+              }}
+            >
+              {!name && <option value="">Custom</option>}
+              {Object.keys(presets).map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </span>
         </span>
       </Row>
       {paste && (
@@ -154,27 +172,42 @@ function Theme({ side }: { side: "light" | "dark" }) {
             placeholder="Paste a copied theme"
             required
           />
-          <button>Use it</button>
+          <button>Import</button>
         </form>
       )}
-    </Group>
+      {colour("Accent", "accent", "Set the color of highlights and switches")}
+      {colour("Background", "bg", "Set the color behind the app")}
+      {colour("Text", "ink", "Set the main text color")}
+      <Row label="Contrast" hint="Make lines and quiet text easier to see">
+        <input
+          type="range"
+          min={0.5}
+          max={2}
+          step={0.1}
+          value={look.k}
+          onChange={(e) => set({ k: Number(e.target.value) })}
+        />
+      </Row>
+    </>
   );
 }
 
 function Font({
   label,
+  hint,
   name,
   size,
   min,
 }: {
   label: string;
+  hint: string;
   name: "uiFont" | "codeFont";
   size: "size" | "codeSize";
   min: number;
 }) {
   const prefs = usePrefs();
   return (
-    <Row label={label}>
+    <Row label={label} hint={hint}>
       <span className="pair">
         <input
           aria-label={label}
@@ -196,6 +229,7 @@ function Font({
             if (v >= min && v <= 20) setPrefs({ [size]: v });
           }}
         />
+        <small>px</small>
       </span>
     </Row>
   );
@@ -205,80 +239,110 @@ export function Appearance() {
   const p = usePrefs();
   return (
     <>
-      <Group>
-        <Row label="Mode">
+      <Group title="Visual style">
+        <Row
+          label="Color mode"
+          hint="Use light or dark colors, or follow your system"
+        >
           <span className="modes" role="radiogroup" aria-label="Color mode">
             {(["system", "light", "dark"] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 role="radio"
+                title={mode[0].toUpperCase() + mode.slice(1)}
+                aria-label={mode[0].toUpperCase() + mode.slice(1)}
                 aria-checked={mode === p.mode}
                 onClick={() => setPrefs({ mode })}
               >
-                <span aria-hidden>
-                  {mode !== "dark" && <i />}
-                  {mode !== "light" && <i className="night" />}
-                </span>
-                {mode[0].toUpperCase() + mode.slice(1)}
+                {mode !== "dark" && <i />}
+                {mode !== "light" && <i className="night" />}
               </button>
             ))}
           </span>
         </Row>
+        <Theme />
+        <Font
+          label="Font"
+          hint="Set the font for menus, controls and chats"
+          name="uiFont"
+          size="size"
+          min={11}
+        />
       </Group>
-      {p.mode !== "dark" && <Theme side="light" />}
-      {p.mode !== "light" && <Theme side="dark" />}
-      <Group title="Text">
-        <Font label="Interface font" name="uiFont" size="size" min={11} />
-        <Font label="Code font" name="codeFont" size="codeSize" min={10} />
-      </Group>
-      <Group title="Behavior">
-        <Row label="Mark changed lines with">
-          <Choice<Prefs["marks"]>
-            label="Mark changed lines with"
-            value={p.marks}
-            set={(marks) => setPrefs({ marks })}
-            options={[
-              ["color", "Colors"],
-              ["signs", "+ and −"],
-            ]}
+      <details className="group">
+        <summary>
+          Advanced
+          <ChevronRight className="turn-arrow" />
+        </summary>
+        <div>
+          <Font
+            label="Code font"
+            hint="Set the font for code and file changes"
+            name="codeFont"
+            size="codeSize"
+            min={10}
           />
-        </Row>
-        <Row label="Wrap long lines of code">
-          <Switch on={p.wrap} set={(wrap) => setPrefs({ wrap })} />
-        </Row>
-        <Row label="Reduce motion">
-          <Choice<Prefs["motion"]>
-            label="Reduce motion"
-            value={p.motion}
-            set={(motion) => setPrefs({ motion })}
-            options={[
-              ["system", "System"],
-              ["on", "On"],
-              ["off", "Off"],
-            ]}
-          />
-        </Row>
-        <Row label="Hand pointer over buttons">
-          <Switch on={p.pointer} set={(pointer) => setPrefs({ pointer })} />
-        </Row>
-      </Group>
-      <Group>
-        <Row label="Go back to the original look">
-          <button
-            type="button"
-            onClick={() => {
-              const { dark, light, uiFont, codeFont, size, codeSize } =
-                defaults;
-              const old = p;
-              setPrefs({ dark, light, uiFont, codeFont, size, codeSize });
-              toast("Look reset", () => setPrefs(old));
-            }}
+          <Row
+            label="Change markers"
+            hint="Show changed lines with colors or + and − signs"
           >
-            Reset
-          </button>
-        </Row>
-      </Group>
+            <Choice<Prefs["marks"]>
+              label="Change markers"
+              value={p.marks}
+              set={(marks) => setPrefs({ marks })}
+              options={[
+                ["color", "Color"],
+                ["signs", "+/−"],
+              ]}
+            />
+          </Row>
+          <Row
+            label="Wrap code"
+            hint="Break long lines instead of scrolling sideways"
+          >
+            <Switch on={p.wrap} set={(wrap) => setPrefs({ wrap })} />
+          </Row>
+          <Row
+            label="Reduce motion"
+            hint="Use fewer animations, or follow your system"
+          >
+            <Choice<Prefs["motion"]>
+              label="Reduce motion"
+              value={p.motion}
+              set={(motion) => setPrefs({ motion })}
+              options={[
+                ["system", "System"],
+                ["on", "On"],
+                ["off", "Off"],
+              ]}
+            />
+          </Row>
+          <Row
+            label="Pointer cursor"
+            hint="Show a hand when you point at something you can click"
+          >
+            <Switch on={p.pointer} set={(pointer) => setPrefs({ pointer })} />
+          </Row>
+          <Row
+            label="Reset appearance"
+            hint="Go back to the original colors and fonts"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const { dark, light, uiFont, codeFont, size, codeSize } =
+                  defaults;
+                const old = p;
+                setPrefs({ dark, light, uiFont, codeFont, size, codeSize });
+                toast("Appearance reset", () => setPrefs(old));
+              }}
+            >
+              Reset
+            </button>
+          </Row>
+        </div>
+      </details>
     </>
   );
 }
@@ -286,17 +350,13 @@ export function Appearance() {
 export function Typing() {
   const p = usePrefs();
   return (
-    <Group title="Writing">
+    <Group title="Composer">
       <Row
-        label="Send with"
-        tip={
-          p.send === "enter"
-            ? "Shift+Enter starts a new line."
-            : "Enter starts a new line."
-        }
+        label="Send message"
+        hint="Choose when Enter sends a message or starts a new line"
       >
         <Choice<Prefs["send"]>
-          label="Send with"
+          label="Send message"
           value={p.send}
           set={(send) => setPrefs({ send })}
           options={[
@@ -306,17 +366,15 @@ export function Typing() {
         />
       </Row>
       <Row
-        label="While an agent is working"
-        tip={
-          (p.followUp === "queue"
-            ? "New messages wait for their turn. "
-            : "New messages interrupt and change direction. ") +
+        label="Follow-up behavior"
+        hint={
+          "Queue new messages while an agent works, or steer it right away. " +
           showKeys("Mod+Shift+Enter") +
-          " does the opposite for one message."
+          " does the opposite for one message"
         }
       >
         <Choice<Prefs["followUp"]>
-          label="While an agent is working"
+          label="Follow-up behavior"
           value={p.followUp}
           set={(followUp) => setPrefs({ followUp })}
           options={[
@@ -330,8 +388,8 @@ export function Typing() {
 }
 export const Attention = () => (
   <Row
-    label="Flash the window when an answer is ready"
-    tip="Only while you are in another app."
+    label="Answer alert"
+    hint="Flash the window when an answer is ready and you’re in another app"
   >
     <Switch
       on={usePrefs().attention}
@@ -344,10 +402,12 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
   const own = usePrefs().keys;
   const [query, setQuery] = useState("");
   const [waiting, setWaiting] = useState("");
+  const [kind, setKind] = useState("All");
   const q = query.toLowerCase();
   const list = commands.filter(
     (c) =>
       !c.hidden &&
+      (kind === "All" || c.group === kind) &&
       (c.title.toLowerCase().includes(q) ||
         keysOf(c, own).some((k) => showKeys(k).toLowerCase().includes(q))),
   );
@@ -356,7 +416,7 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
   return (
     <>
       <div className="group">
-        <div>
+        <div className="tools">
           <div className="find">
             <div className="seek">
               <Search />
@@ -378,6 +438,22 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                 Reset all
               </button>
             )}
+          </div>
+          <div className="chips" role="radiogroup" aria-label="Show">
+            {[
+              "All",
+              ...new Set(commands.filter((c) => !c.hidden).map((c) => c.group)),
+            ].map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={k === kind}
+                onClick={() => setKind(k)}
+              >
+                {k}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -456,8 +532,10 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                     >
                       {waiting === c.id ? (
                         "Press the keys…"
+                      ) : mine.length ? (
+                        <kbd>{showKeys(mine[0])}</kbd>
                       ) : (
-                        <kbd>{mine.length ? showKeys(mine[0]) : "None"}</kbd>
+                        "Unassigned"
                       )}
                     </button>
                   </span>
@@ -490,7 +568,7 @@ export function KeptChats({
       <Group>
         <Row
           label="Keep chats after you quit"
-          tip="Encrypted for your account. Messages with passwords or codes are left out, and so are pictures, screen text and file changes. The oldest go first when space runs out."
+          hint="Encrypted on this computer, without passwords, pictures or screen text"
         >
           <Switch on={keep} set={setKeep} />
         </Row>
@@ -506,25 +584,27 @@ export function KeptChats({
                 </small>
               </div>
               <button
-                className="quiet icon"
-                title="Move back"
-                aria-label={"Move back " + c.title}
+                type="button"
+                aria-label={"Unarchive " + c.title}
                 onClick={() => set(change(chats, c.id, { archived: false }))}
               >
-                <ArchiveRestore />
+                Unarchive
               </button>
               <button
-                className="quiet icon"
-                title="Delete"
+                type="button"
+                className="remove"
                 aria-label={"Delete " + c.title}
                 onClick={() => erase(c)}
               >
-                <Trash2 />
+                Delete
               </button>
             </article>
           ))
         ) : (
-          <Row label="No archived chats" />
+          <Row
+            label="No archived chats"
+            hint="Chats you archive in the sidebar stay here"
+          />
         )}
       </Group>
     </>

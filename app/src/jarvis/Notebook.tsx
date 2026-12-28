@@ -49,7 +49,7 @@ import {
 } from "./memory.ts";
 import { errorMessage } from "../bridge";
 import { keys, osName, type Feature } from "../platform";
-import { Group, Row, Switch } from "./Settings";
+import { Folder, Group, Row, Switch } from "./Settings";
 import { ago, storable, type Chat } from "./chats";
 import { Appearance, Attention, KeptChats, Shortcuts, Typing } from "./Looks";
 import type { Command } from "../shortcuts";
@@ -217,6 +217,7 @@ export function Notebook({
           "data-off",
           !all && [...rows].every((r) => r.hasAttribute("data-off")),
         );
+        if (q && group instanceof HTMLDetailsElement) group.open = true;
       }
       part.toggleAttribute(
         "data-off",
@@ -347,10 +348,11 @@ export function Notebook({
           {none && <p className="none-yet">No matching settings</p>}
           <section id="general">
             <h2>General</h2>
+            <p>Choose how FastTalk starts and how you write to it</p>
             <Group>
               <Row
-                label="Start hidden at sign-in"
-                tip="The microphone and screen sharing stay off until you turn them on."
+                label="Start at sign-in"
+                hint="Open FastTalk in the background, with the microphone off"
               >
                 <input
                   type="checkbox"
@@ -372,7 +374,10 @@ export function Notebook({
               <Attention />
             </Group>
             <Typing />
-            <Group title="How it should answer">
+            <Group
+              title="Custom instructions"
+              hint="How FastTalk’s own model should answer you"
+            >
               <textarea
                 rows={3}
                 maxLength={240}
@@ -385,27 +390,30 @@ export function Notebook({
           </section>
           <section id="appearance">
             <h2>Appearance</h2>
+            <p>Set the colors and fonts of the app</p>
             <Appearance />
           </section>
           <section id="shortcuts">
             <h2>Shortcuts</h2>
+            <p>Review and change keyboard shortcuts</p>
             <Shortcuts commands={commands} />
           </section>
           <section id="voice">
             <h2>Voice</h2>
+            <p>Set up how FastTalk listens and speaks</p>
             <Group>
               <Row
-                label="When it listens"
+                label="Voice input"
                 hint={
                   live
-                    ? "Stop the microphone to change this."
+                    ? "Stop the microphone to change this"
                     : book.mode === "wake"
-                      ? "Start each request with “Jarvis” or “FastTalk”."
+                      ? "Start each request with “Jarvis” or “FastTalk”"
                       : book.mode === "push"
                         ? "Hold " +
                           keys("Ctrl + Alt + Space") +
-                          " in any app to talk."
-                        : "Talk over an answer to interrupt it."
+                          " in any app to talk"
+                        : "Speak freely, and talk over an answer to interrupt it"
                 }
               >
                 <select
@@ -421,8 +429,12 @@ export function Notebook({
               </Row>
               {sorted.length > 0 && (
                 <Row
-                  label="Time until it starts speaking"
-                  tip={"Last " + sorted.length + " replies"}
+                  label="Reply delay"
+                  hint={
+                    "Time until it starts speaking, over the last " +
+                    sorted.length +
+                    " replies"
+                  }
                 >
                   <output>
                     {percentile(0.5)} typical · {percentile(0.95)} slowest
@@ -430,20 +442,24 @@ export function Notebook({
                 </Row>
               )}
             </Group>
-            <Group title="Replies">
+            <Group title="Speech">
               <Piper book={book} update={update} />
             </Group>
           </section>
           <section id="agents">
             <h2>Agents</h2>
+            <p>
+              {locked
+                ? "Stop the conversation to change these"
+                : "Choose who answers in " +
+                  book.project +
+                  " and what they can use"}
+            </p>
             <Group title="Conversation">
               <Row
-                label={"Who answers in " + book.project}
-                hint={
-                  locked
-                    ? "Stop the conversation to change these."
-                    : workspace && availability
-                }
+                label="Conversation agent"
+                hint="Answers you in this project"
+                status={!locked && workspace && availability}
               >
                 <select
                   aria-label="Conversation agent"
@@ -461,16 +477,12 @@ export function Notebook({
               </Row>
               {workspace && (
                 <>
-                  <Row label="Folder it works in" hint={workspace.cwd}>
-                    <button
-                      type="button"
+                  <Row label="Folder" hint="Where the agent works">
+                    <Folder
+                      path={workspace.cwd}
+                      name="agent folder"
                       disabled={locked}
-                      aria-label={
-                        workspace.cwd
-                          ? "Change agent folder"
-                          : "Choose agent folder"
-                      }
-                      onClick={async () => {
+                      pick={async () => {
                         try {
                           const folder = await open({
                             directory: true,
@@ -482,18 +494,16 @@ export function Notebook({
                           setError(errorMessage(e));
                         }
                       }}
-                    >
-                      {workspace.cwd ? "Change…" : "Choose…"}
-                    </button>
+                    />
                   </Row>
                   <Row
-                    label="Opening, searching and filling"
-                    tip={
+                    label="Computer actions"
+                    hint={
                       plan.executor?.actions === "agent"
-                        ? "Handled by your task agent, " + plan.taskName + "."
+                        ? "Handled by your task agent, " + plan.taskName
                         : workspace.actions === "agent"
-                          ? "Follows the agent’s own tools and permissions. FastTalk can’t verify what it controls."
-                          : "FastTalk asks before each action."
+                          ? "Opens, searches and fills in with the agent’s own permissions, which FastTalk can’t check"
+                          : "Opens, searches and fills in for you, and asks before each action"
                     }
                   >
                     <select
@@ -518,12 +528,12 @@ export function Notebook({
                   </Row>
                   <Row
                     label="Extra knowledge"
-                    tip={
+                    hint={
                       workspace.knowledge === "notes"
-                        ? "Matching notes from this project go along with each question. Saved chats and activity stay out."
+                        ? "Sends matching notes with each question, but no saved chats or activity"
                         : workspace.knowledge === "hindsight"
-                          ? "Each question is looked up in your Hindsight bank, and up to three results go along."
-                          : "The agent uses its own memory."
+                          ? "Looks up each question in Hindsight and sends up to three results along"
+                          : "The agent uses only its own memory"
                     }
                   >
                     <select
@@ -559,14 +569,13 @@ export function Notebook({
             >
               {workspace && (
                 <Row
-                  label="Who answers"
-                  tip={
+                  label="Answered by"
+                  hint={
                     plan.screenAgent
-                      ? "While you share, each question includes the current view and recent screen text. Pause to leave them out."
-                      : plan.conversation +
-                        " never sees your screen. " +
-                        plan.vision +
-                        " answers those questions."
+                      ? "Sends the current view and recent screen text with each question while you share"
+                      : "A separate model looks at your screen, and " +
+                        plan.conversation +
+                        " never sees it"
                   }
                 >
                   <select
@@ -595,10 +604,11 @@ export function Notebook({
           </section>
           <section id="help">
             <h2>Suggestions</h2>
+            <p>Choose when FastTalk offers help on its own</p>
             <Group>
               <Row
-                label="Suggest help with errors and stalls"
-                tip="Waits for an error, a repeated problem or a missing field. Quiet while you talk or type."
+                label="Proactive help"
+                hint="Offer help with errors, stalls and missing fields, but not while you talk or type"
               >
                 <Switch on={book.assist} set={(assist) => update({ assist })} />
               </Row>
@@ -607,11 +617,15 @@ export function Notebook({
           </section>
           <section id="memory">
             <h2>Memory</h2>
+            <p>Choose what FastTalk remembers in each project</p>
             <Group>
               <Row
                 label="Project"
-                tip="Each project has its own notes."
-                hint={locked && "Stop the conversation to change project."}
+                hint={
+                  locked
+                    ? "Stop the conversation to change project"
+                    : "Each project has its own notes"
+                }
               >
                 <select
                   aria-label="Project"
@@ -631,7 +645,7 @@ export function Notebook({
                 </select>
               </Row>
             </Group>
-            <Group title={"Notes in " + book.project}>
+            <Group title="Notes">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -736,15 +750,18 @@ export function Notebook({
               )}
             </Group>
             <Group title="Saved automatically">
-              <Row label="Save questions and answers">
+              <Row
+                label="Save questions and answers"
+                hint="Ask about earlier answers later on"
+              >
                 <Switch
                   on={book.saveChats}
                   set={(saveChats) => update({ saveChats })}
                 />
               </Row>
               <Row
-                label="Save window titles, app changes and task labels"
-                tip="Encrypted for your account on this computer. Images and recordings are never saved."
+                label="Save activity"
+                hint="Window titles, app changes and task names, but never images or recordings"
               >
                 <Switch
                   on={book.saveActivity}
@@ -752,21 +769,22 @@ export function Notebook({
                 />
               </Row>
             </Group>
-            <Group title="Search">
+            <Group title="Memory search">
               <MemorySearch key={book.project} book={book} update={update} />
               <Hindsight key={"h" + book.project} book={book} update={update} />
             </Group>
             <Group>
               <Row
-                label="Erase everything FastTalk has saved"
+                label="Erase all data"
                 hint={
-                  (locked || live) &&
-                  "Stop the conversation and microphone first."
+                  locked || live
+                    ? "Stop the conversation and microphone first"
+                    : "Permanently delete every project, chat, note and preference"
                 }
               >
                 <button
                   type="button"
-                  className="danger"
+                  className="remove"
                   aria-label="Erase FastTalk memory"
                   disabled={locked || live}
                   onClick={async () => {
@@ -784,13 +802,14 @@ export function Notebook({
                     setQuery("");
                   }}
                 >
-                  Erase…
+                  Erase
                 </button>
               </Row>
             </Group>
           </section>
           <section id="chats">
             <h2>Chats</h2>
+            <p>Keep your chats and bring back archived ones</p>
             <KeptChats
               chats={book.chats}
               keep={book.keepChats}
@@ -801,14 +820,14 @@ export function Notebook({
           </section>
           <section id="computer">
             <h2>This computer</h2>
-            <Group title={"What works on " + osName}>
+            <p>See what FastTalk can do on {osName}</p>
+            <Group>
               {features.length ? (
                 features.map((f) => (
                   <Row
                     key={f.id}
                     label={featureNames[f.id] ?? f.id}
-                    tip={f.available && f.detail}
-                    hint={!f.available && f.detail}
+                    hint={f.detail}
                   >
                     <output className={f.available ? "" : "off"}>
                       {f.available ? (

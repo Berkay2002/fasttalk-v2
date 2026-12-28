@@ -45,20 +45,20 @@ export function ScreenModel({
     clear();
   }
   return (
-    <Group title="Questions about your screen">
+    <Group title="Screen">
       {children}
       {!unused && (
         <>
           <Row
-            label="Model"
-            tip={
+            label="Vision model"
+            hint={
               !external
-                ? "Included. Runs on this computer, no account needed."
+                ? "Included, and runs on this computer"
                 : p.kind === "codex"
-                  ? "Uses your Codex sign-in. Asks before it sends screen text."
+                  ? "Uses your Codex sign-in, and asks before it sends screen text"
                   : p.kind === "ollama"
-                    ? "Sends images to your own Ollama on this computer."
-                    : "Asks before it sends a window image. Your provider may charge for it."
+                    ? "Sends images to your own Ollama on this computer"
+                    : "Asks before it sends a window image. Your provider may charge for it"
             }
           >
             <select
@@ -78,7 +78,7 @@ export function ScreenModel({
             </select>
           </Row>
           {api && (
-            <Row label="Address">
+            <Row label="Address" hint="Where the service runs">
               <input
                 type="url"
                 aria-label="API base URL"
@@ -92,7 +92,10 @@ export function ScreenModel({
             </Row>
           )}
           {external && p.kind !== "codex" && (
-            <Row label="Model ID">
+            <Row
+              label="Model ID"
+              hint="The name the service gives a model that can see images"
+            >
               <input
                 aria-label="Model ID"
                 value={p.model}
@@ -103,7 +106,7 @@ export function ScreenModel({
             </Row>
           )}
           {api && (
-            <Row label="API key" tip="Forgotten when you close FastTalk.">
+            <Row label="API key" hint="Forgotten when you close FastTalk">
               <input
                 type="password"
                 autoComplete="off"
@@ -118,7 +121,11 @@ export function ScreenModel({
             </Row>
           )}
           {external && (
-            <Row label="Connection" hint={status}>
+            <Row
+              label="Connection"
+              hint="Check that the model answers"
+              status={status}
+            >
               <button
                 type="button"
                 aria-label="Test provider"
@@ -155,11 +162,11 @@ export function MemorySearch({ book, update }: Part) {
   return (
     <>
       <Row
-        label="Finds notes by meaning"
-        tip={
+        label="Search by meaning"
+        hint={
           embedding
-            ? "Asks before it sends your search and this project’s notes to the service."
-            : "Included. Works offline."
+            ? "Asks before it sends your search and this project’s notes to the service"
+            : "Find notes even when you use other words. Works offline"
         }
       >
         <select
@@ -173,7 +180,11 @@ export function MemorySearch({ book, update }: Part) {
         </select>
       </Row>
       {embedding && (
-        <Row label="Model" hint={status}>
+        <Row
+          label="Model"
+          hint="An embedding model the service has installed"
+          status={status}
+        >
           <span className="pair">
             <button
               type="button"
@@ -216,8 +227,8 @@ export function Hindsight({ book, update }: Part) {
   return (
     <Row
       label="Hindsight bank"
-      hint={status}
-      tip="“What do you remember about…” then also searches this bank on port 8888. FastTalk never writes to it."
+      hint="Also search this bank on port 8888. FastTalk never writes to it"
+      status={status}
     >
       <span className="pair">
         {bank && (
@@ -253,9 +264,9 @@ export function Piper({ book, update }: Part) {
   const { status, clear, check } = useCheck();
   return (
     <Row
-      label="Speak with your own Piper"
-      hint={status}
-      tip="Uses the Piper service on port 5000, and the built-in voice when it’s down."
+      label="Piper voice"
+      hint="Speak through your own Piper on port 5000, or the built-in voice when it’s down"
+      status={status}
     >
       <span className="pair">
         {book.piper && (
@@ -268,7 +279,7 @@ export function Piper({ book, update }: Part) {
           </button>
         )}
         <Switch
-          label="Speak with your own Piper"
+          label="Piper voice"
           on={book.piper}
           set={(piper) => {
             clear();

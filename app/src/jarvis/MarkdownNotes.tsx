@@ -54,13 +54,17 @@ export function MarkdownNotes({
         }}
       />
       {!note && (
-        <Row label="Add from a Markdown file" hint={message}>
+        <Row
+          label="Markdown file"
+          hint="Pick passages from a file to save as notes"
+          status={message}
+        >
           <button
             type="button"
             disabled={loading}
             onClick={() => input.current?.click()}
           >
-            Choose…
+            Choose
           </button>
         </Row>
       )}

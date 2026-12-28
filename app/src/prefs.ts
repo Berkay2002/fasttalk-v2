@@ -231,6 +231,16 @@ export function usePrefs() {
     return () => listeners.delete(f);
   }, getPrefs);
 }
+// Light or dark, whichever is on screen now.
+export const useScheme = () =>
+  useSyncExternalStore((f) => {
+    listeners.add(f);
+    light?.addEventListener("change", f);
+    return () => {
+      listeners.delete(f);
+      light?.removeEventListener("change", f);
+    };
+  }, scheme);
 apply();
 light?.addEventListener("change", apply);
 calm?.addEventListener("change", apply);

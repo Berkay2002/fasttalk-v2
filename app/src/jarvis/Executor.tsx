@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Forward, Square, SlidersHorizontal } from "lucide-react";
 import { errorMessage } from "../bridge";
 import { osName } from "../platform";
-import { Group, Row, Switch } from "./Settings";
+import { Folder, Group, Row, Switch } from "./Settings";
 import { openAgent } from "./agentTransport";
 import {
   agents,
@@ -53,15 +53,15 @@ export function ExecutorSettings({
       update({ executors: chooseExecutor(book, executor.agent, patch) });
   };
   return (
-    <Group title="Tasks">
+    <Group title="Background tasks">
       <Row
-        label="Works on tasks while you keep talking"
-        tip={
+        label="Task agent"
+        hint={
           executor
-            ? "Say “Delegate” and what you want done."
-            : "A second agent with its own session, tools and permissions."
+            ? "Say “Delegate” and what you want done, and keep talking"
+            : "Let a second agent work on tasks while you keep talking"
         }
-        hint={executor && (error || status)}
+        status={executor && (error || status)}
       >
         <select
           aria-label="Task agent"
@@ -83,14 +83,12 @@ export function ExecutorSettings({
       </Row>
       {executor && (
         <>
-          <Row label="Task folder" hint={executor.cwd}>
-            <button
-              type="button"
+          <Row label="Folder" hint="Where the task agent works">
+            <Folder
+              path={executor.cwd}
+              name="task folder"
               disabled={locked}
-              aria-label={
-                executor.cwd ? "Change task folder" : "Choose task folder"
-              }
-              onClick={async () => {
+              pick={async () => {
                 try {
                   const cwd = await open({
                     directory: true,
@@ -105,16 +103,14 @@ export function ExecutorSettings({
                   setError(errorMessage(e));
                 }
               }}
-            >
-              {executor.cwd ? "Change…" : "Choose…"}
-            </button>
+            />
           </Row>
           <Row
-            label="What the task agent sees"
-            tip={
+            label="Screen access"
+            hint={
               executor.screen === "text" || executor.screen === "auto"
-                ? "While you share, each task includes the current view and recent screen text."
-                : "Only your request. Your chat and notes stay out."
+                ? "Sends the current view and recent screen text with each task while you share"
+                : "Sends only your request, not your chat or notes"
             }
           >
             <select
@@ -131,10 +127,17 @@ export function ExecutorSettings({
             </select>
           </Row>
           <Row
-            label={"Let " + taskName + " open, search and fill in " + osName}
-            tip="Only while you share. It then follows the agent’s own permissions, and may lack desktop tools."
+            label="Computer actions"
+            hint={
+              "Let " +
+              taskName +
+              " open, search and fill in on " +
+              osName +
+              " with its own permissions while you share"
+            }
           >
             <Switch
+              label="Task computer actions"
               disabled={locked}
               on={executor.actions === "agent"}
               set={(on) => change({ actions: on ? "agent" : "desktop" })}

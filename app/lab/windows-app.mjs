@@ -121,7 +121,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     "Run this smoke test with the default local profile.",
   );
   assert.equal(await page.getByLabel("Voice input").inputValue(), "open");
-  assert.equal(await page.getByLabel(/Save window titles/).isChecked(), false);
+  assert.equal(await page.getByLabel("Save activity").isChecked(), false);
   assert.equal(
     await page.getByLabel("Save questions and answers").isChecked(),
     false,

@@ -1090,23 +1090,23 @@ section > .more {
 .sidebar h2.kind:first-child {
   margin-top: 4px;
 }
-.choice {
-  display: inline-flex;
-  padding: 2px;
+.choice,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
   gap: 2px;
-  border-radius: 99px;
-  background: var(--hover);
 }
-.choice button {
-  height: 26px;
-  border: 0;
+.notebook .group [role="radio"][aria-checked="false"]:not(.modes *) {
   background: none;
   color: var(--dim);
 }
-.choice button[aria-checked="true"] {
-  background: var(--raised);
-  box-shadow: 0 0 0 0.5px var(--line-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .notebook
+    .group
+    [role="radio"][aria-checked="false"]:not(.modes *):hover:enabled {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* Light, dark or both, as small pictures of the app. */
 .modes {
@@ -1114,27 +1114,16 @@ section > .more {
   gap: 16px;
 }
 .modes button {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  height: auto;
+  position: relative;
+  width: 80px;
+  height: 60px;
   padding: 0;
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--dim);
-}
-.modes button[aria-checked="true"] {
-  color: var(--text);
-}
-.modes span {
-  position: relative;
-  width: 80px;
-  height: 60px;
-  border-radius: 10px;
   overflow: hidden;
 }
-.modes button[aria-checked="true"] span::after {
+.modes button[aria-checked="true"]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1183,9 +1172,6 @@ section > .more {
   inset: auto 12px 11px 26px;
   height: 7px;
   box-shadow: inset 0 0 0 1px #8886;
-}
-.modes button:hover:enabled {
-  background: none;
 }
 /* A colour: its swatch and its code on one pill. */
 .colour {
@@ -1277,7 +1263,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 /* What you can do with a shortcut shows on its row. */
 .row:has(.shortcut) {
   min-height: 44px;
-  padding: 7px 0;
+  padding: 6px 0;
 }
 .shortcut .icon {
   opacity: 0;
