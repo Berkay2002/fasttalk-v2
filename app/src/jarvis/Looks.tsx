@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  ArchiveRestore,
-  Pencil,
-  RotateCcw,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArchiveRestore, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { copy, toast } from "../components/Overlay";
 import {
   defaults,
@@ -20,7 +13,7 @@ import {
 import { combos, keysOf, showKeys, usable, type Command } from "../shortcuts";
 import { keys } from "../platform";
 import { ago, change, type Chat } from "./chats";
-import { Group, Row } from "./Settings";
+import { Group, Row, Switch } from "./Settings";
 
 function Choice<T extends string>({
   label,
@@ -49,14 +42,6 @@ function Choice<T extends string>({
     </span>
   );
 }
-const Switch = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => (
-  <input
-    type="checkbox"
-    className="switch"
-    checked={on}
-    onChange={(e) => set(e.target.checked)}
-  />
-);
 
 function Theme({ side }: { side: "light" | "dark" }) {
   const look = usePrefs()[side];
@@ -189,18 +174,19 @@ function Font({
 }) {
   const prefs = usePrefs();
   return (
-    <>
-      <Row label={label}>
+    <Row label={label}>
+      <span className="pair">
         <input
+          aria-label={label}
           placeholder="Default"
           value={prefs[name]}
           maxLength={80}
           onChange={(e) => setPrefs({ [name]: e.target.value })}
         />
-      </Row>
-      <Row label={label + " size"}>
         <input
           type="number"
+          aria-label={label + " size"}
+          title="Size"
           min={min}
           max={20}
           step={0.5}
@@ -210,8 +196,8 @@ function Font({
             if (v >= min && v <= 20) setPrefs({ [size]: v });
           }}
         />
-      </Row>
-    </>
+      </span>
+    </Row>
   );
 }
 
@@ -219,7 +205,7 @@ export function Appearance() {
   const p = usePrefs();
   return (
     <>
-      <Group title="Colors">
+      <Group>
         <Row label="Mode">
           <span className="modes" role="radiogroup" aria-label="Color mode">
             {(["system", "light", "dark"] as const).map((mode) => (
@@ -227,13 +213,14 @@ export function Appearance() {
                 key={mode}
                 type="button"
                 role="radio"
-                title={mode[0].toUpperCase() + mode.slice(1)}
-                aria-label={mode[0].toUpperCase() + mode.slice(1)}
                 aria-checked={mode === p.mode}
                 onClick={() => setPrefs({ mode })}
               >
-                {mode !== "dark" && <i />}
-                {mode !== "light" && <i className="night" />}
+                <span aria-hidden>
+                  {mode !== "dark" && <i />}
+                  {mode !== "light" && <i className="night" />}
+                </span>
+                {mode[0].toUpperCase() + mode.slice(1)}
               </button>
             ))}
           </span>
@@ -275,6 +262,8 @@ export function Appearance() {
         <Row label="Hand pointer over buttons">
           <Switch on={p.pointer} set={(pointer) => setPrefs({ pointer })} />
         </Row>
+      </Group>
+      <Group>
         <Row label="Go back to the original look">
           <button
             type="button"
@@ -336,15 +325,20 @@ export function Typing() {
           ]}
         />
       </Row>
-      <Row
-        label="Flash the window when an answer is ready"
-        tip="Only while you are in another app."
-      >
-        <Switch on={p.attention} set={(attention) => setPrefs({ attention })} />
-      </Row>
     </Group>
   );
 }
+export const Attention = () => (
+  <Row
+    label="Flash the window when an answer is ready"
+    tip="Only while you are in another app."
+  >
+    <Switch
+      on={usePrefs().attention}
+      set={(attention) => setPrefs({ attention })}
+    />
+  </Row>
+);
 
 export function Shortcuts({ commands }: { commands: Command[] }) {
   const own = usePrefs().keys;
@@ -373,16 +367,17 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <button
-              type="button"
-              disabled={!Object.keys(own).length}
-              onClick={() => {
-                setPrefs({ keys: {} });
-                toast("Shortcuts reset", () => setPrefs({ keys: own }));
-              }}
-            >
-              Reset all
-            </button>
+            {!!Object.keys(own).length && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPrefs({ keys: {} });
+                  toast("Shortcuts reset", () => setPrefs({ keys: own }));
+                }}
+              >
+                Reset all
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -409,8 +404,20 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                         <RotateCcw />
                       </button>
                     )}
+                    {!!mine.length && (
+                      <button
+                        type="button"
+                        className="quiet icon"
+                        title="Remove shortcut"
+                        aria-label={"Remove shortcut for " + c.title}
+                        onClick={() => save(c.id, "")}
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
                     <button
                       type="button"
+                      title="Change"
                       aria-label={"Change shortcut for " + c.title}
                       className={
                         "combo " + (waiting === c.id ? "waiting" : "quiet")
@@ -450,27 +457,9 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                       {waiting === c.id ? (
                         "Press the keys…"
                       ) : (
-                        <>
-                          {mine.length ? (
-                            <kbd>{showKeys(mine[0])}</kbd>
-                          ) : (
-                            "None"
-                          )}
-                          <Pencil />
-                        </>
+                        <kbd>{mine.length ? showKeys(mine[0]) : "None"}</kbd>
                       )}
                     </button>
-                    {!!mine.length && (
-                      <button
-                        type="button"
-                        className="quiet icon"
-                        title="Remove shortcut"
-                        aria-label={"Remove shortcut for " + c.title}
-                        onClick={() => save(c.id, "")}
-                      >
-                        <Trash2 />
-                      </button>
-                    )}
                   </span>
                 </Row>
               );
@@ -498,7 +487,7 @@ export function KeptChats({
   const archived = chats.filter((c) => c.archived);
   return (
     <>
-      <Group title="On this computer">
+      <Group>
         <Row
           label="Keep chats after you quit"
           tip="Encrypted for your account. Messages with passwords or codes are left out, and so are pictures, screen text and file changes. The oldest go first when space runs out."

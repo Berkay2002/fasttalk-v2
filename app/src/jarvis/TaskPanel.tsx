@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { History } from "lucide-react";
+import { Fragment, useState } from "react";
+import { History, Trash2 } from "lucide-react";
 import { Group, Row } from "./Settings";
 import { activityLabel, parseRules, type ActivityTracker } from "./activity.ts";
 import type { Book } from "./memory.ts";
@@ -61,74 +61,111 @@ export function TaskSettings({
   book: Book;
   update: (patch: Partial<Book>) => void;
 }) {
-  const rules =
-    book.taskRules.find((r) => r.project === book.project)?.rules || [];
-  const [text, setText] = useState(() =>
-    rules.map((r) => r.name + " | " + r.phrases.join(", ")).join("\n"),
+  const [rows, setRows] = useState(() =>
+    (book.taskRules.find((r) => r.project === book.project)?.rules ?? []).map(
+      (r) => ({ name: r.name, words: r.phrases.join(", ") }),
+    ),
   );
-  const [result, setResult] = useState("");
+  const [problem, setProblem] = useState("");
   const feedback = book.feedback.filter((r) => r.project === book.project);
+  // Saves as you type. A half-written task waits, and the problem with it
+  // shows once you leave the field.
+  const check = (list: typeof rows) => {
+    try {
+      const rules = parseRules(
+        list
+          .filter((r) => r.name.trim() && r.words.trim())
+          .map((r) => r.name + "|" + r.words)
+          .join("\n"),
+      );
+      setProblem("");
+      return rules;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  const save = (list: typeof rows) => {
+    setRows(list);
+    const rules = check(list);
+    if (typeof rules === "string") return;
+    const next = book.taskRules.filter((r) => r.project !== book.project);
+    if (rules.length) next.push({ project: book.project, rules });
+    update({ taskRules: next });
+  };
+  const field = (i: number, key: "name" | "words", placeholder: string) => (
+    <input
+      aria-label={key === "name" ? "Task name" : "Words on screen"}
+      placeholder={placeholder}
+      maxLength={key === "name" ? 48 : 300}
+      value={rows[i]?.[key] ?? ""}
+      onChange={(e) =>
+        save(
+          [...rows, ...(rows[i] ? [] : [{ name: "", words: "" }])].map(
+            (r, n) =>
+              n === i ? { ...r, [key]: e.target.value.replace("|", "") } : r,
+          ),
+        )
+      }
+      onBlur={() => {
+        const found = check(rows);
+        if (typeof found === "string") setProblem(found);
+      }}
+    />
+  );
   return (
-    <Group title="Task recognition">
-      <textarea
-        aria-label="Task rules"
-        rows={3}
-        maxLength={4000}
-        value={text}
-        placeholder={
-          "Photo delivery | export catalog, send gallery\nReconcile payments | ledger balance"
-        }
-        onChange={(e) => {
-          setText(e.target.value);
-          setResult("");
-        }}
-      />
-      <Row
-        label="Your own task names"
-        hint={result}
-        tip={
-          "One per line: a name, then words to look for in " +
-          book.project +
-          "."
-        }
-      >
-        <button
-          onClick={() => {
-            try {
-              const rules = parseRules(text);
-              const next = book.taskRules.filter(
-                (r) => r.project !== book.project,
-              );
-              if (rules.length) next.push({ project: book.project, rules });
-              update({ taskRules: next });
-              setResult("Applied to " + book.project + ".");
-            } catch (e) {
-              setResult((e as Error).message);
-            }
-          }}
-        >
-          Apply rules
-        </button>
-      </Row>
-      {feedback.map((r) => (
-        <Row
-          key={r.app + r.kind}
-          label={r.app + " · " + r.kind + " suggestions"}
-          tip={
-            r.until > Date.now()
-              ? "Quiet until " + new Date(r.until).toLocaleString()
-              : "On again after " + r.count + " dismissed"
-          }
-        >
-          <button
-            onClick={() =>
-              update({ feedback: book.feedback.filter((f) => f !== r) })
-            }
-          >
-            Reset feedback
-          </button>
-        </Row>
-      ))}
-    </Group>
+    <>
+      <Group title={"Your tasks in " + book.project}>
+        <div className="tasks">
+          <span aria-hidden>Task</span>
+          <span aria-hidden>Words on screen that give it away</span>
+          {/* The last line is empty, ready for the next one. */}
+          {[...rows, null].slice(0, 12).map((row, i) => (
+            <Fragment key={i}>
+              {field(i, "name", "Photo delivery")}
+              {field(i, "words", "export catalog, send gallery")}
+              {row ? (
+                <button
+                  type="button"
+                  className="quiet icon"
+                  title="Remove"
+                  aria-label={"Remove " + (row.name || "task")}
+                  onClick={() => save(rows.filter((r) => r !== row))}
+                >
+                  <Trash2 />
+                </button>
+              ) : (
+                <i />
+              )}
+            </Fragment>
+          ))}
+          {problem && <p role="alert">{problem}</p>}
+        </div>
+      </Group>
+      {!!feedback.length && (
+        <Group title="Quieted">
+          {feedback.map((r) => (
+            <Row
+              key={r.app + r.kind}
+              label={r.app + " · " + r.kind + " suggestions"}
+              hint={
+                r.until > Date.now()
+                  ? "Quiet until " + new Date(r.until).toLocaleString()
+                  : "On again after " + r.count + " dismissed"
+              }
+            >
+              <button
+                type="button"
+                aria-label="Reset feedback"
+                onClick={() =>
+                  update({ feedback: book.feedback.filter((f) => f !== r) })
+                }
+              >
+                Reset
+              </button>
+            </Row>
+          ))}
+        </Group>
+      )}
+    </>
   );
 }

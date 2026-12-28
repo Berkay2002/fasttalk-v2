@@ -1233,20 +1233,23 @@ progress::-webkit-progress-value {
 .notebook section {
   padding-bottom: 40px;
 }
-.notebook .pages section:last-child {
-  min-height: 60vh;
-}
 .notebook .pages h2 {
   font-size: 1.714rem;
   line-height: 1.2;
   font-weight: 400;
   letter-spacing: -0.022em;
-  padding: 14px 0 6px;
+  padding: 14px 0 16px;
 }
 .notebook h3 {
   font-size: 1rem;
   font-weight: 430;
-  margin: 28px 0 14px;
+  margin: 0 0 12px;
+}
+.notebook h2 + .group h3 {
+  margin-top: 12px;
+}
+.group + .group {
+  margin-top: 34px;
 }
 .group > div {
   border-top: 1px solid var(--line);
@@ -1257,10 +1260,12 @@ progress::-webkit-progress-value {
 .group > div > * + * {
   border-top: 1px solid var(--line);
 }
+.group > div:has(> textarea, > .find:only-child) {
+  border: 0;
+}
 .group > div > textarea {
   display: block;
   width: 100%;
-  margin-top: 12px;
   resize: none;
   padding: 10px 12px;
 }
@@ -1302,22 +1307,35 @@ progress::-webkit-progress-value {
 .row select {
   max-width: 100%;
 }
-/* Why, for whoever wonders. */
-.why {
-  display: inline-block;
+/* There is more to know. Shows on the row you are at. */
+svg.why {
   width: 14px;
   height: 14px;
   margin-left: 6px;
   vertical-align: -2px;
-  color: var(--faint);
+  color: var(--dim);
+  opacity: 0;
+  transition: opacity 120ms ease;
 }
-.why:hover {
-  color: var(--soft);
+.row:is(:hover, :focus-within) .why {
+  opacity: 1;
 }
-.why svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+/* Your own task names, two fields to a line. */
+.tasks {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 28px;
+  align-items: center;
+  gap: 8px;
+}
+.tasks > span {
+  color: var(--dim);
+  font-size: 0.929rem;
+}
+.tasks > span + span {
+  grid-column: 2 / -1;
+}
+.tasks > p {
+  grid-column: 1 / -1;
 }
 .sr.sr {
   position: absolute;
@@ -1336,6 +1354,9 @@ progress::-webkit-progress-value {
   font-size: 0.929rem;
   white-space: nowrap;
 }
+.row output svg {
+  display: block;
+}
 .row output.off {
   color: var(--warn);
 }
@@ -1349,10 +1370,8 @@ progress::-webkit-progress-value {
 .group :is(form, .find) input {
   flex: 1;
 }
-.group .find small {
-  white-space: nowrap;
-  min-width: 52px;
-  text-align: right;
+.group .find .seek {
+  flex: 1;
 }
 .group article > div:first-child:not(.pair) {
   flex: 1;
@@ -1360,9 +1379,10 @@ progress::-webkit-progress-value {
   overflow-wrap: anywhere;
 }
 .group > div > button {
-  margin: 12px 0;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong) !important;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border-radius: 0;
 }
 .import-note {
   display: grid;

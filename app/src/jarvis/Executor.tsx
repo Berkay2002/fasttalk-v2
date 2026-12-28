@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Forward, Square, SlidersHorizontal } from "lucide-react";
 import { errorMessage } from "../bridge";
 import { osName } from "../platform";
-import { Group, Row } from "./Settings";
+import { Group, Row, Switch } from "./Settings";
 import { openAgent } from "./agentTransport";
 import {
   agents,
@@ -53,7 +53,7 @@ export function ExecutorSettings({
       update({ executors: chooseExecutor(book, executor.agent, patch) });
   };
   return (
-    <Group title="Task agent">
+    <Group title="Tasks">
       <Row
         label="Works on tasks while you keep talking"
         tip={
@@ -87,6 +87,9 @@ export function ExecutorSettings({
             <button
               type="button"
               disabled={locked}
+              aria-label={
+                executor.cwd ? "Change task folder" : "Choose task folder"
+              }
               onClick={async () => {
                 try {
                   const cwd = await open({
@@ -103,7 +106,7 @@ export function ExecutorSettings({
                 }
               }}
             >
-              {executor.cwd ? "Change task folder" : "Choose task folder"}
+              {executor.cwd ? "Change…" : "Choose…"}
             </button>
           </Row>
           <Row
@@ -128,23 +131,13 @@ export function ExecutorSettings({
             </select>
           </Row>
           <Row
-            label={
-              "Route " +
-              osName +
-              " action requests to " +
-              taskName +
-              " while sharing"
-            }
-            tip="Opening, searching and filling then follow the agent’s own permissions. It may lack desktop tools."
+            label={"Let " + taskName + " open, search and fill in " + osName}
+            tip="Only while you share. It then follows the agent’s own permissions, and may lack desktop tools."
           >
-            <input
+            <Switch
               disabled={locked}
-              type="checkbox"
-              className="switch"
-              checked={executor.actions === "agent"}
-              onChange={(e) =>
-                change({ actions: e.target.checked ? "agent" : "desktop" })
-              }
+              on={executor.actions === "agent"}
+              set={(on) => change({ actions: on ? "agent" : "desktop" })}
             />
           </Row>
         </>

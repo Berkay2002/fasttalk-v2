@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { excerpts } from "./markdown.ts";
 import { retain, type Book } from "./memory.ts";
-import { FileText } from "lucide-react";
+import { Row } from "./Settings";
 
 export function MarkdownNotes({
   book,
@@ -54,10 +54,15 @@ export function MarkdownNotes({
         }}
       />
       {!note && (
-        <button disabled={loading} onClick={() => input.current?.click()}>
-          <FileText />
-          Preview Markdown note
-        </button>
+        <Row label="Add from a Markdown file" hint={message}>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => input.current?.click()}
+          >
+            Choose…
+          </button>
+        </Row>
       )}
       {note && current && (
         <article className="import-note">
@@ -107,7 +112,7 @@ export function MarkdownNotes({
           </div>
         </article>
       )}
-      {message && <small role="status">{message}</small>}
+      {note && message && <small role="status">{message}</small>}
     </>
   );
 }

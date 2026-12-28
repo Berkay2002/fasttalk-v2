@@ -10,10 +10,12 @@ import {
 import { MarkdownNotes } from "./MarkdownNotes";
 import { search } from "./search.ts";
 import { TaskSettings } from "./TaskPanel";
-import { Providers } from "./Providers";
+import { Hindsight, MemorySearch, Piper, ScreenModel } from "./Providers";
+import { askFor, toast } from "../components/Overlay";
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -24,7 +26,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   Bot,
-  Box,
+  Check,
   Keyboard,
   Lightbulb,
   MessageCircle,
@@ -38,7 +40,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  changeProject,
   emptyBook,
   parseBook,
   retain,
@@ -48,9 +49,9 @@ import {
 } from "./memory.ts";
 import { errorMessage } from "../bridge";
 import { keys, osName, type Feature } from "../platform";
-import { Group, Row } from "./Settings";
-import { storable, type Chat } from "./chats";
-import { Appearance, KeptChats, Shortcuts, Typing } from "./Looks";
+import { Group, Row, Switch } from "./Settings";
+import { ago, storable, type Chat } from "./chats";
+import { Appearance, Attention, KeptChats, Shortcuts, Typing } from "./Looks";
 import type { Command } from "../shortcuts";
 import { Resizer } from "../components/Resizer";
 
@@ -112,12 +113,12 @@ export const sections = [
   ["shortcuts", "Shortcuts", Keyboard, "App"],
   ["voice", "Voice", Mic, "App"],
   ["agents", "Agents", Bot, "Assistant"],
-  ["models", "Models", Box, "Assistant"],
   ["help", "Suggestions", Lightbulb, "Assistant"],
   ["memory", "Memory", NotebookText, "Data"],
   ["chats", "Chats", MessageCircle, "Data"],
   ["computer", "This computer", Laptop, "Data"],
 ] as const;
+const few = 6; // Notes on show before you ask for all.
 const featureNames: Record<string, string> = {
   capture: "Screen sharing",
   text: "Reading text on screen",
@@ -192,16 +193,16 @@ export function Notebook({
   }, [workspace?.agent]);
   const [startup, setStartup] = useState<boolean | null>(null);
   const [error, setError] = useState("");
-  const [project, setProject] = useState("");
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [edit, setEdit] = useState("");
-  const [clear, setClear] = useState(false);
+  const [all, setAll] = useState(false); // Every note, not only the latest.
   const page = useRef<HTMLDivElement>(null);
   const [here, setHere] = useState<string>(section);
-  // Hides what doesn't match, and headings with nothing left under them.
+  // One page at a time. A search looks through all of them, and hides what
+  // doesn't match and headings with nothing left under them.
   const [filter, setFilter] = useState("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const q = filter.trim().toLowerCase();
     const has = (el: Element) => !!el.textContent?.toLowerCase().includes(q);
     for (const part of page.current?.querySelectorAll("section") ?? []) {
@@ -219,17 +220,21 @@ export function Notebook({
       }
       part.toggleAttribute(
         "data-off",
-        !whole && !part.querySelector(".group:not([data-off])"),
+        q
+          ? !whole && !part.querySelector(".group:not([data-off])")
+          : part.id !== here,
       );
     }
   });
+  useLayoutEffect(() => {
+    page.current!.scrollTop = 0;
+  }, [here, filter]);
   const [none, setNone] = useState(false);
   useEffect(
     () => setNone(!page.current?.querySelector("section:not([data-off])")),
     [filter],
   );
   useEffect(() => {
-    page.current?.querySelector("#" + section)?.scrollIntoView();
     invoke<boolean>("desktop_startup", { enable: null })
       .then(setStartup)
       .catch((e) => setError(errorMessage(e)));
@@ -267,16 +272,25 @@ export function Notebook({
           semantic.project === book.project &&
           semantic.ids.includes(e.id))),
   );
+  const shown = all || query ? entries : entries.slice(0, few);
   const sorted = metrics.slice().sort((a, b) => a - b);
   const percentile = (p: number) =>
     ((sorted[Math.ceil(p * sorted.length) - 1] ?? 0) / 1000).toFixed(2) + "s";
   useEffect(() => {
     const leave = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      // The first press closes an open menu or question, or ends the search.
+      if (
+        e.key !== "Escape" ||
+        e.defaultPrevented ||
+        document.querySelector(".menu, dialog[open]")
+      )
+        return;
+      if (filter) setFilter("");
+      else onClose();
     };
     window.addEventListener("keydown", leave);
     return () => window.removeEventListener("keydown", leave);
-  }, [onClose]);
+  }, [onClose, filter]);
   return (
     <main className="desk notebook">
       <nav className="sidebar" aria-label="Settings sections">
@@ -309,12 +323,10 @@ export function Notebook({
               )}
               <button
                 className="quiet item"
-                aria-current={here === id || undefined}
+                aria-current={(!filter.trim() && here === id) || undefined}
                 onClick={() => {
                   setFilter("");
-                  requestAnimationFrame(() =>
-                    page.current?.querySelector("#" + id)?.scrollIntoView(),
-                  );
+                  setHere(id);
                 }}
               >
                 <Icon />
@@ -330,24 +342,12 @@ export function Notebook({
           <small role="status">{saving && "Saving…"}</small>
           {session}
         </header>
-        <div
-          className="pages"
-          ref={page}
-          onScroll={(e) => {
-            const box = e.currentTarget;
-            const end =
-              box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
-            const seen = Array.from(box.querySelectorAll("section")).filter(
-              (s) => end || s.offsetTop <= box.scrollTop + 90,
-            );
-            setHere(seen.at(-1)?.id ?? sections[0][0]);
-          }}
-        >
+        <div className="pages" ref={page}>
           {(problem || error) && <p role="alert">{problem || error}</p>}
           {none && <p className="none-yet">No matching settings</p>}
           <section id="general">
             <h2>General</h2>
-            <Group title="Starting up">
+            <Group>
               <Row
                 label="Start hidden at sign-in"
                 tip="The microphone and screen sharing stay off until you turn them on."
@@ -369,10 +369,12 @@ export function Notebook({
                   }}
                 />
               </Row>
+              <Attention />
             </Group>
+            <Typing />
             <Group title="How it should answer">
               <textarea
-                rows={2}
+                rows={3}
                 maxLength={240}
                 placeholder="Give short answers in English."
                 value={book.preferences}
@@ -380,7 +382,6 @@ export function Notebook({
                 aria-label="Response preferences"
               />
             </Group>
-            <Typing />
           </section>
           <section id="appearance">
             <h2>Appearance</h2>
@@ -392,19 +393,19 @@ export function Notebook({
           </section>
           <section id="voice">
             <h2>Voice</h2>
-            <Group title="Microphone">
+            <Group>
               <Row
                 label="When it listens"
-                tip={
+                hint={
                   live
                     ? "Stop the microphone to change this."
                     : book.mode === "wake"
-                      ? "Listens on this computer. Start each request with “Jarvis” or “FastTalk”."
+                      ? "Start each request with “Jarvis” or “FastTalk”."
                       : book.mode === "push"
-                        ? "Turn the microphone on, then hold " +
+                        ? "Hold " +
                           keys("Ctrl + Alt + Space") +
                           " in any app to talk."
-                        : "Speak freely while the microphone is on. Talk over an answer to interrupt it."
+                        : "Talk over an answer to interrupt it."
                 }
               >
                 <select
@@ -429,14 +430,20 @@ export function Notebook({
                 </Row>
               )}
             </Group>
+            <Group title="Replies">
+              <Piper book={book} update={update} />
+            </Group>
           </section>
           <section id="agents">
             <h2>Agents</h2>
-            <Group title="Conversation agent">
+            <Group title="Conversation">
               <Row
                 label={"Who answers in " + book.project}
-                tip={locked && "Stop the conversation to change these."}
-                hint={!locked && workspace && availability}
+                hint={
+                  locked
+                    ? "Stop the conversation to change these."
+                    : workspace && availability
+                }
               >
                 <select
                   aria-label="Conversation agent"
@@ -458,6 +465,11 @@ export function Notebook({
                     <button
                       type="button"
                       disabled={locked}
+                      aria-label={
+                        workspace.cwd
+                          ? "Change agent folder"
+                          : "Choose agent folder"
+                      }
                       onClick={async () => {
                         try {
                           const folder = await open({
@@ -471,42 +483,8 @@ export function Notebook({
                         }
                       }}
                     >
-                      {workspace.cwd
-                        ? "Change agent folder"
-                        : "Choose agent folder"}
+                      {workspace.cwd ? "Change…" : "Choose…"}
                     </button>
-                  </Row>
-                  <Row
-                    label="Questions about your screen"
-                    tip={
-                      plan.screenAgent
-                        ? "While you share, each question includes the current view and recent screen text. Pause to leave them out."
-                        : plan.conversation +
-                          " never sees your screen. " +
-                          plan.vision +
-                          " answers those questions."
-                    }
-                  >
-                    <select
-                      aria-label="Screen questions"
-                      disabled={locked}
-                      value={plan.screen}
-                      onChange={(e) =>
-                        selectAgent(
-                          workspace.agent,
-                          workspace.cwd,
-                          e.target.value as Workspace["screen"],
-                        )
-                      }
-                    >
-                      <option value="provider">{plan.vision}</option>
-                      <option value="text">
-                        {plan.conversation} · text only
-                      </option>
-                      <option value="auto">
-                        {plan.conversation} · image when supported
-                      </option>
-                    </select>
                   </Row>
                   <Row
                     label="Opening, searching and filling"
@@ -572,39 +550,68 @@ export function Notebook({
               )}
             </Group>
             <ExecutorSettings book={book} locked={locked} update={update} />
-          </section>
-          <section id="models">
-            <h2>Models</h2>
-            <Providers
+            <ScreenModel
               book={book}
               update={update}
               token={token}
               setToken={setToken}
-            />
+              unused={!!plan.screenAgent}
+            >
+              {workspace && (
+                <Row
+                  label="Who answers"
+                  tip={
+                    plan.screenAgent
+                      ? "While you share, each question includes the current view and recent screen text. Pause to leave them out."
+                      : plan.conversation +
+                        " never sees your screen. " +
+                        plan.vision +
+                        " answers those questions."
+                  }
+                >
+                  <select
+                    aria-label="Screen questions"
+                    disabled={locked}
+                    value={plan.screen}
+                    onChange={(e) =>
+                      selectAgent(
+                        workspace.agent,
+                        workspace.cwd,
+                        e.target.value as Workspace["screen"],
+                      )
+                    }
+                  >
+                    <option value="provider">Separate model</option>
+                    <option value="text">
+                      {plan.conversation} · text only
+                    </option>
+                    <option value="auto">
+                      {plan.conversation} · image when supported
+                    </option>
+                  </select>
+                </Row>
+              )}
+            </ScreenModel>
           </section>
           <section id="help">
             <h2>Suggestions</h2>
-            <Group title="Speaking up">
+            <Group>
               <Row
                 label="Suggest help with errors and stalls"
                 tip="Waits for an error, a repeated problem or a missing field. Quiet while you talk or type."
               >
-                <input
-                  type="checkbox"
-                  className="switch"
-                  checked={book.assist}
-                  onChange={(e) => update({ assist: e.target.checked })}
-                />
+                <Switch on={book.assist} set={(assist) => update({ assist })} />
               </Row>
             </Group>
             <TaskSettings key={book.project} book={book} update={update} />
           </section>
           <section id="memory">
             <h2>Memory</h2>
-            <Group title="Project">
+            <Group>
               <Row
-                label="What it remembers is kept per project"
-                tip={locked && "Stop the conversation to change project."}
+                label="Project"
+                tip="Each project has its own notes."
+                hint={locked && "Stop the conversation to change project."}
               >
                 <select
                   aria-label="Project"
@@ -615,6 +622,7 @@ export function Notebook({
                     setNote("");
                     setEdit("");
                     setQuery("");
+                    setAll(false);
                   }}
                 >
                   {book.projects.map((p) => (
@@ -622,55 +630,8 @@ export function Notebook({
                   ))}
                 </select>
               </Row>
-              {!locked && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!project.trim()) return;
-                    setBook((b) => changeProject(b, project));
-                    setProject("");
-                    setEdit("");
-                    setNote("");
-                    setQuery("");
-                  }}
-                >
-                  <input
-                    aria-label="New project"
-                    maxLength={48}
-                    value={project}
-                    placeholder="New project"
-                    onChange={(e) => setProject(e.target.value)}
-                  />
-                  <button
-                    disabled={!project.trim() || book.projects.length >= 24}
-                  >
-                    Create
-                  </button>
-                </form>
-              )}
             </Group>
-            <Group title="Saved automatically, in every project">
-              <Row label="Save questions and answers">
-                <input
-                  type="checkbox"
-                  className="switch"
-                  checked={book.saveChats}
-                  onChange={(e) => update({ saveChats: e.target.checked })}
-                />
-              </Row>
-              <Row
-                label="Save window titles, app changes and task labels"
-                tip="Encrypted for your account on this computer. Images and recordings are never saved."
-              >
-                <input
-                  type="checkbox"
-                  className="switch"
-                  checked={book.saveActivity}
-                  onChange={(e) => update({ saveActivity: e.target.checked })}
-                />
-              </Row>
-            </Group>
-            <Group title={"Remembered in " + book.project}>
+            <Group title={"Notes in " + book.project}>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -703,24 +664,31 @@ export function Notebook({
                   {edit ? "Update" : "Save note"}
                 </button>
               </form>
-              <div className="find">
-                <input
-                  aria-label="Search memory"
-                  placeholder="Search by words or meaning"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <small>
-                  {entries.length} {entries.length === 1 ? "item" : "items"}
-                </small>
-              </div>
-              {entries.map((e) => (
+              <MarkdownNotes key={book.project} book={book} save={setBook} />
+              {(!!query || entries.length > few) && (
+                <div className="find">
+                  <div className="seek">
+                    <Search />
+                    <input
+                      aria-label="Search memory"
+                      placeholder="Search by words or meaning"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+              {!!query && !entries.length && <Row label="Nothing found" />}
+              {shown.map((e) => (
                 <article key={e.id}>
                   <div>
                     <p>{e.text}</p>
                     <small>
                       {e.until ? "Previous version · " : ""}
-                      {e.source} · {new Date(e.at).toLocaleString()}
+                      {e.source} ·{" "}
+                      <time title={new Date(e.at).toLocaleString()}>
+                        {ago(e.at)}
+                      </time>
                     </small>
                   </div>
                   {e.kind === "note" && !e.until && (
@@ -741,9 +709,16 @@ export function Notebook({
                     title="Forget"
                     aria-label="Delete memory"
                     onClick={() => {
+                      const at = book.entries.indexOf(e);
                       update({
                         entries: book.entries.filter((i) => i.id !== e.id),
                       });
+                      toast("Forgotten", () =>
+                        setBook((b) => ({
+                          ...b,
+                          entries: b.entries.toSpliced(at, 0, e),
+                        })),
+                      );
                       if (edit === e.id) {
                         setEdit("");
                         setNote("");
@@ -754,46 +729,63 @@ export function Notebook({
                   </button>
                 </article>
               ))}
-              <MarkdownNotes key={book.project} book={book} save={setBook} />
+              {shown.length < entries.length && (
+                <button className="quiet" onClick={() => setAll(true)}>
+                  Show all {entries.length}
+                </button>
+              )}
             </Group>
-            <Group title="Start over">
+            <Group title="Saved automatically">
+              <Row label="Save questions and answers">
+                <Switch
+                  on={book.saveChats}
+                  set={(saveChats) => update({ saveChats })}
+                />
+              </Row>
               <Row
-                label={
-                  clear
-                    ? "This erases every project, note and preference"
-                    : "Erase everything FastTalk has saved"
-                }
-                tip={
+                label="Save window titles, app changes and task labels"
+                tip="Encrypted for your account on this computer. Images and recordings are never saved."
+              >
+                <Switch
+                  on={book.saveActivity}
+                  set={(saveActivity) => update({ saveActivity })}
+                />
+              </Row>
+            </Group>
+            <Group title="Search">
+              <MemorySearch key={book.project} book={book} update={update} />
+              <Hindsight key={"h" + book.project} book={book} update={update} />
+            </Group>
+            <Group>
+              <Row
+                label="Erase everything FastTalk has saved"
+                hint={
                   (locked || live) &&
                   "Stop the conversation and microphone first."
                 }
               >
-                <span className="pair">
-                  {clear && (
-                    <button type="button" onClick={() => setClear(false)}>
-                      Cancel
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={() => {
-                      if (!clear) {
-                        setClear(true);
-                        return;
-                      }
-                      setToken("");
-                      setBook(emptyBook());
-                      setNote("");
-                      setEdit("");
-                      setQuery("");
-                      setClear(false);
-                    }}
-                    disabled={locked || live}
-                  >
-                    {clear ? "Confirm erase" : "Erase FastTalk memory"}
-                  </button>
-                </span>
+                <button
+                  type="button"
+                  className="danger"
+                  aria-label="Erase FastTalk memory"
+                  disabled={locked || live}
+                  onClick={async () => {
+                    const yes = await askFor({
+                      title: "Erase everything?",
+                      body: "Every project, chat, note and preference is removed from FastTalk for good.",
+                      action: "Erase",
+                      danger: true,
+                    });
+                    if (!yes) return;
+                    setToken("");
+                    setBook(emptyBook());
+                    setNote("");
+                    setEdit("");
+                    setQuery("");
+                  }}
+                >
+                  Erase…
+                </button>
               </Row>
             </Group>
           </section>
@@ -819,7 +811,11 @@ export function Notebook({
                     hint={!f.available && f.detail}
                   >
                     <output className={f.available ? "" : "off"}>
-                      {f.available ? "Available" : "Not available"}
+                      {f.available ? (
+                        <Check aria-label="Available" />
+                      ) : (
+                        "Not available"
+                      )}
                     </output>
                   </Row>
                 ))

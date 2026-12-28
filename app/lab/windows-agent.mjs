@@ -3,6 +3,7 @@ import {
   control,
   refresh,
   sessions,
+  settings,
   source,
   stop,
 } from "./controls.mjs";
@@ -42,7 +43,7 @@ await desktopAgent(
         });
       }, dir);
       await page.reload();
-      await button("Settings and memory").click();
+      await settings(page, "Agents");
       await page.getByLabel("Conversation agent").selectOption("claude");
       await page.getByLabel("Screen questions").selectOption("auto");
       await page
@@ -306,7 +307,7 @@ await desktopAgent(
       );
       await stop(page);
       await source(page, "Capture");
-      await button("Settings and memory").click();
+      await settings(page, "Agents");
       await page.getByLabel("Conversation agent").selectOption("codex");
       await page.getByLabel("Computer use while sharing").selectOption("agent");
       await page.getByLabel("Screen questions").selectOption("auto");
@@ -319,10 +320,10 @@ await desktopAgent(
       await expectReply("Reply 2 · Open Notepad");
       await stop(page);
       await source(page, "Capture");
-      await button("Settings and memory").click();
+      await settings(page, "Agents");
       await page.getByLabel("Conversation agent").selectOption("");
       await page.getByLabel("Task screen access").selectOption("text");
-      await page.getByLabel(/Route Windows action requests/).check();
+      await page.getByLabel(/open, search and fill in Windows/).check();
       await button("Close settings").click();
       await begin(page);
       await ask("Remember that the herb garden is on terrace 19");

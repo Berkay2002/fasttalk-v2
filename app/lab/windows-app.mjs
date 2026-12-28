@@ -131,8 +131,6 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     await page.getByLabel("Embedding provider").inputValue(),
     "builtin",
   );
-  await page.getByRole("button", { name: "Test embedding model" }).click();
-  await page.getByText("Embedding model ready").waitFor();
   const similarities = await page.evaluate(() =>
     window.__TAURI_INTERNALS__.invoke("desktop_similarity", {
       provider: "builtin",

@@ -53,12 +53,12 @@ As you work, open **Likely task** or **Recent tasks** below the preview. Ask “
 
 Fallback rules cover work like reviewing code, editing photos, preparing releases and handling invoices. A title match has extra weight. A shared ticket such as `APP-104` can link observations across apps in foreground mode. Without a ticket, adjacent observations of the same task type are grouped. A gap of 15 minutes between observations starts a new group. This can merge unrelated work or miss ambiguous views. It cannot verify completion.
 
-Add rules under **Settings → Suggestions → Task recognition**. Each line contains a label, a vertical bar and up to eight comma-separated phrases. Choose **Apply rules**. A new match takes effect on the next changed view. Clear the rules and apply again to use only the defaults. Rules are literal text and cannot run commands.
+Add your own under **Settings → Suggestions**. Each line has a task and up to eight words or phrases with commas between. They save as you type, and a new match takes effect on the next changed view. Remove them all to use only the defaults. They are matched as plain text and cannot run commands.
 
-```text
-Photo delivery | export catalog, send gallery
-Account reconciliation | ledger balance, match transactions
-```
+| Task | Words on screen |
+| --- | --- |
+| Photo delivery | export catalog, send gallery |
+| Account reconciliation | ledger balance, match transactions |
 
 ## Track a checklist
 
@@ -92,8 +92,8 @@ Open **Settings** at the bottom of the sidebar. Choose a project before starting
 
 - **Open mic** accepts each utterance. **Push to talk** starts with muted input and unmutes while you hold **Ctrl + Alt + Space** in any app. **Wake phrase** runs local recognition continuously while enabled. Say “Jarvis, what changed?” in one utterance. This is a transcript filter, so recognition errors can trigger or miss requests. It is not a low-power hardware wake detector.
 - **Suggest help with errors and stalls** watches for persistent error messages and missing required inputs, with a shorter delay for a repeated problem or recent return to a task. It stays silent during normal inactivity. The detector uses English text patterns and cooldowns. It cannot reliably establish whether someone is stuck.
-- **Suggest less often** or a prompt reply of “No thanks” quiets a suggestion category for this project and app. The cooldown grows from one hour to one day to one week. The notebook keeps the app name, category, count and expiry. **Reset feedback** restores the category. Requested phrase watches, explicit failure alerts and checklist questions have their own rules.
-- **Preview Markdown note** reads one local UTF-8 Markdown file up to 64 KB. Select a paragraph or list item and choose **Save excerpt** to copy it and the file name into the current project. Excerpts over 650 characters, front matter, fenced code and likely sensitive text are skipped. Review the preview for private information. Changes to the original file do not sync.
+- **Suggest less often** or a prompt reply of “No thanks” quiets a suggestion category for this project and app. The cooldown grows from one hour to one day to one week. The notebook keeps the app name, category, count and expiry. **Reset** under **Settings → Suggestions** restores the category. Requested phrase watches, explicit failure alerts and checklist questions have their own rules.
+- **Add from a Markdown file** reads one local UTF-8 Markdown file up to 64 KB. Select a paragraph or list item and choose **Save excerpt** to copy it and the file name into the current project. Excerpts over 650 characters, front matter, fenced code and likely sensitive text are skipped. Review the preview for private information. Changes to the original file do not sync.
 - **Keep chats after you quit** saves the chats in the sidebar in the same encrypted notebook. It is off by default. Messages that look like they hold a password or code are left out, and so are images, screen text and file changes. The oldest chats go first when space runs out. When you continue a saved chat, an agent gets back only its own earlier answers, and none that came from the screen, notes or tools.
 - **Memory** keeps explicit notes separate from optional saved free-form questions, model answers and app changes. Notes such as “Release = Monday” supersede the earlier value for the same key. The earlier version remains searchable with “previously”. Search, edit or forget individual items in settings. End the session before switching projects or erasing the notebook.
 - The notebook uses Windows DPAPI in `%LOCALAPPDATA%\com.fasttalk.app\companion.dpapi`. It retains up to 80 current notes, 20 older versions, 70 conversations and 60 window changes across projects. Search combines local English embeddings, keyword rarity, identifier matches and recency. A missing model falls back to keyword search. Response preferences are global. The built-in vision model can receive a few relevant entries. Treat saved titles and chat as potentially sensitive. Erasing memory does not revoke startup or delete data held by external services.

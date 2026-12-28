@@ -157,6 +157,25 @@ export type AgentFeatures = {
   files?: boolean;
 };
 
+// What can look at the screen: its name, kind of service, address and model.
+export const providers: Record<string, [string, string, string, string]> = {
+  builtin: ["FastTalk · Qwen3-VL", "builtin", "", ""],
+  ollama: ["Ollama · local", "ollama", "", ""],
+  studio: ["LM Studio · local", "chat", "http://127.0.0.1:1234/v1", ""],
+  codex: ["Codex CLI · signed in", "codex", "", ""],
+  openai: ["OpenAI API", "responses", "https://api.openai.com/v1", ""],
+  claude: ["Claude API", "anthropic", "https://api.anthropic.com/v1", ""],
+  gemini: [
+    "Gemini API",
+    "chat",
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "",
+  ],
+  grok: ["Grok API", "chat", "https://api.x.ai/v1", ""],
+  chat: ["OpenAI-compatible · Chat", "chat", "http://127.0.0.1:8080/v1", ""],
+  responses: ["OpenAI-compatible · Responses", "responses", "", ""],
+  anthropic: ["Anthropic-compatible", "anthropic", "", ""],
+};
 export function capabilities(book: Book, override?: Workspace | null) {
   const workspace =
     override === null
@@ -169,7 +188,9 @@ export function capabilities(book: Book, override?: Workspace | null) {
   const agent = workspace ? agents[workspace.agent] : undefined;
   const screen = workspace?.screen ?? "provider";
   const vision =
-    book.provider.kind === "builtin" ? "Local vision" : book.provider.preset;
+    book.provider.kind === "builtin"
+      ? "Local vision"
+      : (providers[book.provider.preset]?.[0] ?? book.provider.preset);
   const bank = book.banks.find((b) => b.project === book.project)?.id;
   return {
     workspace,

@@ -125,13 +125,13 @@ const builtins: TaskRule[] = [
 ];
 export function parseRules(text: string): TaskRule[] {
   if (text.length > 4000 || sensitive(text))
-    throw Error("Keep rules short and remove sensitive details.");
+    throw Error("Keep it short, and leave passwords and codes out.");
   const seen = new Set<string>();
   const rows = text
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (rows.length > 12) throw Error("Use up to 12 task rules.");
+  if (rows.length > 12) throw Error("There is room for 12 tasks.");
   return rows.map((row) => {
     const [name, raw, ...rest] = row.split("|").map((s) => s.trim());
     const phrases = raw?.split(",").map((s) => s.trim()) ?? [];
@@ -142,11 +142,15 @@ export function parseRules(text: string): TaskRule[] {
       phrases.length > 8 ||
       rest.length
     )
-      throw Error("Use Task name | phrase, another phrase");
+      throw Error(
+        "Give each task up to eight words or phrases, with commas between.",
+      );
     for (const phrase of phrases) {
       const key = normalize(phrase);
       if (key.length < 4 || phrase.length > 70 || seen.has(key))
-        throw Error("Use unique phrases with at least four characters.");
+        throw Error(
+          "Words need four letters or more, and can only be used once.",
+        );
       seen.add(key);
     }
     return { name, phrases };

@@ -1114,16 +1114,27 @@ section > .more {
   gap: 16px;
 }
 .modes button {
-  position: relative;
-  width: 80px;
-  height: 60px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  height: auto;
   padding: 0;
   border: 0;
   border-radius: 10px;
-  overflow: hidden;
   background: none;
+  color: var(--dim);
 }
-.modes button[aria-checked="true"]::after {
+.modes button[aria-checked="true"] {
+  color: var(--text);
+}
+.modes span {
+  position: relative;
+  width: 80px;
+  height: 60px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.modes button[aria-checked="true"] span::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1261,25 +1272,33 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   outline: 2px solid var(--accent);
 }
 .row input[type="number"] {
-  width: 84px;
+  width: 68px;
+}
+/* What you can do with a shortcut shows on its row. */
+.row:has(.shortcut) {
+  min-height: 44px;
+  padding: 7px 0;
+}
+.shortcut .icon {
+  opacity: 0;
+}
+.row:is(:hover, :focus-within) .shortcut .icon {
+  opacity: 1;
 }
 .shortcut .combo {
-  padding: 0 4px;
-  gap: 8px;
+  padding: 0;
+}
+.shortcut .combo:hover:enabled kbd {
+  background: var(--press);
+  color: var(--text);
 }
 .shortcut .combo kbd {
   padding: 2px 8px;
   font-size: 0.929rem;
   color: var(--soft);
 }
-.shortcut .combo:not(.waiting) svg {
-  width: 14px;
-}
 .shortcut .combo.waiting {
   padding: 0 12px;
   border-color: var(--accent);
   color: var(--text);
-}
-.group > div:first-child {
-  border-top: 0;
 }

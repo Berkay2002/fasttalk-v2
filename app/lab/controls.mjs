@@ -1,3 +1,13 @@
+// Settings, at one of its pages.
+export async function settings(page, name) {
+  await page
+    .getByRole("button", { name: "Settings and memory", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
 // The menu that holds pause, stop and the window sizes. Compact windows have no title.
 export async function control(page, name) {
   await page.locator("[aria-label='Chat menu'], .live").first().click();

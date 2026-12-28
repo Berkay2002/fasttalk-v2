@@ -502,6 +502,12 @@ scene(
   "settings",
   { query: "&agent=claude" },
   async ({ page, button, shot }) => {
+    const go = (name) =>
+      page
+        .getByRole("navigation")
+        .getByRole("button", { name, exact: true })
+        .click();
+    const pages = page.locator(".pages section:visible");
     await button("Settings and memory").click();
     await shot();
     for (const name of [
@@ -509,18 +515,75 @@ scene(
       "Shortcuts",
       "Voice",
       "Agents",
-      "Models",
       "Suggestions",
       "Memory",
       "Chats",
       "This computer",
     ]) {
-      await page
-        .getByRole("navigation")
-        .getByRole("button", { name, exact: true })
-        .click();
+      await go(name);
+      assert.equal(await pages.count(), 1);
+      await pages.getByRole("heading", { name, exact: true }).waitFor();
       await shot("-" + name.toLowerCase().replaceAll(" ", "-"));
     }
+    // A search looks through every page.
+    const search = page.getByLabel("Search settings");
+    await search.fill("piper");
+    await page.getByLabel("Speak with your own Piper").waitFor();
+    assert.equal(await pages.count(), 1);
+    await search.fill("project");
+    await shot("-search");
+    await search.fill("nothing like this");
+    await page.getByText("No matching settings").waitFor();
+    // Escape ends the search, closes a menu, and only then the settings.
+    await page.keyboard.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    await go("Agents");
+    await page.getByLabel("Conversation agent").click();
+    await page.getByRole("menuitemradio", { name: "Codex" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".menu").waitFor({ state: "detached" });
+    // Every field of a model of your own.
+    await page.getByLabel("Inference provider").selectOption("chat");
+    await button("Test provider").scrollIntoViewIfNeeded();
+    await shot("-provider");
+    // An agent that looks for itself needs no other model.
+    await page.getByLabel("Screen questions").selectOption("auto");
+    assert.equal(await page.getByLabel("Inference provider").count(), 0);
+    await page.setViewportSize({ width: 860, height: 620 });
+    await shot("-small");
+    await page.setViewportSize({ width: 1280, height: 820 });
+    // A task of your own saves as you type, and is there the next time.
+    await go("Suggestions");
+    await page.getByLabel("Task name").last().fill("Photo delivery");
+    await page.getByLabel("Words on screen").first().fill("cat");
+    await page.getByLabel("Task name").last().click();
+    await page.getByRole("alert").waitFor();
+    await shot("-task-problem");
+    await page.getByLabel("Words on screen").first().fill("export catalog");
+    assert.equal(await page.getByRole("alert").count(), 0);
+    // A forgotten note can be brought back.
+    await go("Memory");
+    const notes = page.locator(".pages article");
+    const all = await notes.allTextContents();
+    await button("Delete memory").first().click();
+    assert.equal(await notes.count(), all.length - 1);
+    await button("Undo").click();
+    assert.deepEqual(await notes.allTextContents(), all);
+    await button("Erase FastTalk memory").click();
+    await shot("-erase");
+    await page.keyboard.press("Escape");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await go("Shortcuts");
+    await page.getByText("Search chats", { exact: true }).hover();
+    await shot("-shortcut-row");
+    await page.keyboard.press("Escape");
+    await page.locator(".composer").waitFor();
+    await button("Settings and memory").click();
+    await go("Suggestions");
+    assert.equal(
+      await page.getByLabel("Task name").first().inputValue(),
+      "Photo delivery",
+    );
   },
 );
 scene(
@@ -543,6 +606,16 @@ scene(
       .getByRole("button", { name: "Memory", exact: true })
       .click();
     await s.shot("-memory");
+    // What a running conversation locks says why.
+    await s.page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Agents", exact: true })
+      .click();
+    await s.page
+      .getByText("Stop the conversation to change these.")
+      .first()
+      .waitFor();
+    await s.shot("-locked");
   },
 );
 scene("tasks", {}, async (s) => {

@@ -1,6 +1,6 @@
 // Exercises the shipping ACP conversation code with real agent runtimes and a local model.
 // The profile, knowledge and project exist only inside this check's temp folder.
-import { begin, sessions, source, stop } from "./controls.mjs";
+import { begin, sessions, settings, source, stop } from "./controls.mjs";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -322,7 +322,7 @@ try {
           await realThread({ page, ask, button, check });
           await stop(page);
           await source(page, "Capture");
-          await button("Settings and memory").click();
+          await settings(page, "Agents");
           await page.getByLabel("Conversation agent").selectOption("");
           await button("Close settings").click();
           return;
@@ -392,7 +392,7 @@ try {
             ["claude", "Claude Code"],
             ["codex", "Codex"],
           ]) {
-            await button("Settings and memory").click();
+            await settings(page, "Agents");
             await page.getByLabel("Conversation agent").selectOption(id);
             await page
               .getByLabel("Task agent", { exact: true })
@@ -483,7 +483,7 @@ try {
             await source(page, "Capture");
           }
         }
-        await button("Settings and memory").click();
+        await settings(page, "Agents");
         await page.getByLabel("Conversation agent").selectOption("");
         await button("Close settings").click();
         if (switching) {
