@@ -9,6 +9,7 @@ import {
   type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk";
 
+import { shortName } from "./capabilities.ts";
 import { fold, noWork, type Work } from "./work.ts";
 import {
   screenInput,
@@ -30,10 +31,17 @@ function adaptOptions(items: SessionConfigOption[]): Option[] {
             "group" in entry
               ? entry.options.map((item) => ({
                   id: item.value,
-                  name: item.name,
+                  name: shortName(item.name),
                   group: entry.name,
+                  description: item.description ?? undefined,
                 }))
-              : [{ id: entry.value, name: entry.name }],
+              : [
+                  {
+                    id: entry.value,
+                    name: shortName(entry.name),
+                    description: entry.description ?? undefined,
+                  },
+                ],
           )
         : undefined,
   }));

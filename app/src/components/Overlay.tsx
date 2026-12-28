@@ -2,7 +2,6 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type KeyboardEvent as Keys,
   type ReactNode,
@@ -17,7 +16,6 @@ import "./overlay.css";
 export type Item =
   | "-"
   | { heading: string }
-  | { slider: string; steps: { label: string; run: () => void }[]; at: number }
   | {
       label: string;
       run?: () => void;
@@ -27,9 +25,18 @@ export type Item =
       on?: boolean; // One of several, and this is the chosen one.
       danger?: boolean;
       off?: string | boolean; // Why it can't be used.
+      tip?: string;
+      stay?: boolean; // Leaves the menu open, for a choice that leads to the next.
     };
+// Logos down the side, their models next to them, and how hard to think.
+export type Picker = {
+  agents: Item[];
+  models: Item[];
+  effort: Item[];
+  foot: Item[];
+};
 type At = Element | { x: number; y: number };
-type Menu = { at: At; items: Item[]; end?: boolean };
+type Menu = { at: At; items: Item[] | Picker; end?: boolean };
 type Toast = { id: number; text: string; undo?: () => void; act: string };
 type Ask = {
   title: string;
@@ -46,14 +53,14 @@ function put(patch: Partial<typeof state>) {
   listeners.forEach((f) => f());
 }
 let shut: { at?: At; when: number } = { when: 0 };
-export function openMenu(at: At, items: Item[], end = false) {
+export function openMenu(at: At, items: Item[] | Picker, end = false) {
   // The press that closed it was on its own button, so leave it closed.
   if (shut.at === at && performance.now() - shut.when < 250) return;
   put({ menu: { at, items, end } });
 }
 // New content for a menu that is still open, e.g. once models have loaded.
-export function updateMenu(at: At, items: Item[]) {
-  if (state.menu?.at === at) put({ menu: { ...state.menu, items } });
+export function updateMenu(at: At, items: () => Item[] | Picker) {
+  if (state.menu?.at === at) put({ menu: { ...state.menu, items: items() } });
 }
 // Right-click, or the menu key with the focused row as its place.
 export function contextMenu(e: React.MouseEvent, items: Item[]) {
@@ -154,49 +161,19 @@ function selects() {
   };
 }
 
-function Slider({ item }: { item: Extract<Item, { slider: string }> }) {
-  const [at, setAt] = useState(item.at);
-  const last = item.steps.length - 1;
-  return (
-    <div
-      className="slider"
-      style={{ "--at": at / last } as React.CSSProperties}
-      onPointerMove={(e) => e.stopPropagation()}
-    >
-      <span>
-        {item.slider} <em>{item.steps[at].label}</em>
-      </span>
-      <div>
-        {item.steps.map((s) => (
-          <i key={s.label} />
-        ))}
-        <input
-          type="range"
-          aria-label={item.slider}
-          aria-valuetext={item.steps[at].label}
-          min={0}
-          max={last}
-          value={at}
-          onChange={(e) => {
-            const to = Number(e.target.value);
-            setAt(to);
-            item.steps[to].run();
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
 function MenuView({ menu }: { menu: Menu }) {
   const ref = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
+  const opened = useRef<At>(null);
   const select = menu.at instanceof HTMLSelectElement;
   const wide = menu.at instanceof Element && menu.at.matches(".composer");
   useLayoutEffect(() => {
     const el = ref.current!;
-    const opens = !el.matches(":popover-open");
+    const opens = opened.current !== menu.at;
+    opened.current = menu.at;
     if (opens) el.showPopover();
+    // New content can arrive while it closes, and must not bring it back.
+    else if (!el.matches(":popover-open")) return;
     const box =
       menu.at instanceof Element
         ? menu.at.getBoundingClientRect()
@@ -213,14 +190,16 @@ function MenuView({ menu }: { menu: Menu }) {
     el.style.bottom = up ? innerHeight - box.top + gap + "px" : "auto";
     el.style.maxHeight = Math.max(120, up ? box.top - gap - 8 : below) + "px";
     el.style.transformOrigin = up ? "bottom" : "top";
-    if (opens && select)
-      el.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+    if (opens && (select || !Array.isArray(menu.items)))
+      el.querySelector<HTMLElement>(
+        (select ? "" : ".models ") + "[aria-checked=true]",
+      )?.focus();
     if (!el.contains(document.activeElement)) el.focus();
   }, [menu]);
   const rows = () =>
     Array.from(
       ref.current!.querySelectorAll<HTMLElement>(
-        "button:not([aria-disabled=true]), input",
+        "button:not([aria-disabled=true])",
       ),
     );
   function move(e: Keys) {
@@ -233,6 +212,19 @@ function MenuView({ menu }: { menu: Menu }) {
       End: all.length - 1,
     }[e.key];
     if (e.key === "Tab") return void ref.current!.hidePopover();
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (side) {
+      const groups = Array.from(
+        ref.current!.querySelectorAll('[role="group"]:has(button)'),
+      );
+      const here = groups.findIndex((g) => g.contains(document.activeElement));
+      const to = groups[here + side];
+      const row =
+        to?.querySelector<HTMLElement>("[aria-checked=true]") ??
+        to?.querySelector<HTMLElement>("button:not([aria-disabled=true])");
+      row?.focus();
+      return;
+    }
     if (to !== undefined) {
       e.preventDefault();
       all[to]?.focus();
@@ -248,9 +240,44 @@ function MenuView({ menu }: { menu: Menu }) {
       all.find((r) => r.textContent?.toLowerCase().startsWith(t.text))?.focus();
     }
   }
+  const row = (item: Item, i: number) =>
+    item === "-" ? (
+      <hr key={i} />
+    ) : "heading" in item ? (
+      <small key={i}>{item.heading}</small>
+    ) : (
+      <button
+        key={i}
+        role={item.on === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={item.on}
+        aria-disabled={!!item.off || undefined}
+        className={item.danger ? "danger" : ""}
+        title={typeof item.off === "string" ? item.off : item.tip}
+        onPointerMove={(e) =>
+          item.off || e.currentTarget.focus({ preventScroll: true })
+        }
+        onClick={() => {
+          if (item.off) return;
+          if (!item.stay) ref.current!.hidePopover();
+          item.run?.();
+        }}
+      >
+        {item.icon}
+        <span>
+          {item.label}
+          {item.hint && <em>{item.hint}</em>}
+        </span>
+        {item.keys && <kbd>{showKeys(item.keys)}</kbd>}
+        {item.on !== undefined && <Check className={item.on ? "" : "none"} />}
+      </button>
+    );
   return (
     <div
-      className={"menu" + (wide ? " wide" : "")}
+      className={
+        "menu" +
+        (wide ? " wide" : "") +
+        (Array.isArray(menu.items) ? "" : " picks")
+      }
       popover="auto"
       role="menu"
       tabIndex={-1}
@@ -262,41 +289,22 @@ function MenuView({ menu }: { menu: Menu }) {
         put({ menu: undefined });
       }}
     >
-      {menu.items.map((item, i) =>
-        item === "-" ? (
-          <hr key={i} />
-        ) : "heading" in item ? (
-          <small key={i}>{item.heading}</small>
-        ) : "slider" in item ? (
-          <Slider key={i} item={item} />
-        ) : (
-          <button
-            key={i}
-            role={item.on === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={item.on}
-            aria-disabled={!!item.off || undefined}
-            className={item.danger ? "danger" : ""}
-            title={typeof item.off === "string" ? item.off : undefined}
-            onPointerMove={(e) =>
-              item.off || e.currentTarget.focus({ preventScroll: true })
-            }
-            onClick={() => {
-              if (item.off) return;
-              ref.current!.hidePopover();
-              item.run?.();
-            }}
-          >
-            {item.icon}
-            <span>
-              {item.label}
-              {item.hint && <em>{item.hint}</em>}
-            </span>
-            {item.keys && <kbd>{showKeys(item.keys)}</kbd>}
-            {item.on !== undefined && (
-              <Check className={item.on ? "" : "none"} />
+      {Array.isArray(menu.items) ? (
+        menu.items.map(row)
+      ) : (
+        <>
+          <div className="picker">
+            {(["agents", "models", "effort"] as const).map(
+              (part) =>
+                !!(menu.items as Picker)[part].length && (
+                  <div key={part} role="group" className={part}>
+                    {(menu.items as Picker)[part].map(row)}
+                  </div>
+                ),
             )}
-          </button>
-        ),
+          </div>
+          {menu.items.foot.map(row)}
+        </>
       )}
     </div>
   );

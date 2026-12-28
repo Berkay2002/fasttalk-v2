@@ -6,6 +6,9 @@ import {
   chooseExecutor,
   delegatedRequest,
   screenInput,
+  modelLabel,
+  shortName,
+  withPicks,
 } from "../src/jarvis/capabilities.ts";
 import { emptyBook, retain } from "../src/jarvis/memory.ts";
 import {
@@ -262,4 +265,52 @@ test("a matching screen line keeps its value and excludes unrelated rows in agen
     assert.match(payload, /Posters: 81/);
     assert.doesNotMatch(payload, /Meeting|private-frame/);
   }
+});
+test("a model shows its short name and effort, and keeps your pick", () => {
+  const options = [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      value: "default",
+      choices: [
+        {
+          id: "default",
+          name: "Default (recommended)",
+          description: "Claude Opus 5.6 · Most capable",
+        },
+        { id: "sonnet", name: "Sonnet 5.6" },
+      ],
+    },
+    {
+      id: "effort",
+      name: "Effort",
+      category: "thought_level",
+      value: "default",
+      choices: [
+        { id: "default", name: "Default" },
+        { id: "high", name: "High" },
+      ],
+    },
+  ];
+  assert.deepEqual(modelLabel(options), {
+    model: "Opus 5.6",
+    effort: undefined,
+  });
+  const picked = { model: "sonnet", effort: "high", gone: "x" };
+  assert.deepEqual(modelLabel(withPicks({ options, picked })), {
+    model: "Sonnet 5.6",
+    effort: "High",
+  });
+  // A model that is no longer offered falls back to the agent's own.
+  assert.equal(
+    modelLabel(withPicks({ options, picked: { model: "old" } })).model,
+    "Opus 5.6",
+  );
+  assert.deepEqual(modelLabel([]), { model: undefined, effort: undefined });
+  assert.deepEqual(["Claude Opus 5.6", "Xhigh", "6.3 Astra"].map(shortName), [
+    "Opus 5.6",
+    "Extra high",
+    "6.3 Astra",
+  ]);
 });

@@ -651,7 +651,11 @@ async function realThread({ page, ask, button, check }) {
     }
     await page.getByLabel("Include recent chat with the next question").check();
     await button("Switch session").click();
-    await button("Agent controls").filter({ hasText: name }).waitFor();
+    await page
+      .locator(
+        `.agent-open [data-of="${id ?? (name === "Hermes" ? "hermes" : "local")}"]`,
+      )
+      .waitFor();
     if (id) await developmentMode(page, button, id);
     check();
   }
@@ -742,8 +746,8 @@ async function realThread({ page, ask, button, check }) {
       }
       await menu.selectOption({ index: 1 });
       await button("Switch session").click();
-      await button("Agent controls")
-        .filter({ hasText: name })
+      await page
+        .locator(`.agent-open [data-of="${id}"]`)
         .or(error)
         .first()
         .waitFor();

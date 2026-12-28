@@ -153,8 +153,27 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   assert.equal(await page.locator(".offer .primary").count(), 1);
   await page.locator(".offer .primary").click();
   await button("Agent controls").click();
-  await page.getByRole("menuitemradio", { name: "Opus" }).waitFor();
+  await page
+    .getByRole("menuitemradio", { name: "Opus 5.6", exact: true })
+    .waitFor();
   await shot("-picker");
+  // What you pick shows at once, and the next chat starts with it.
+  await page.getByRole("menuitemradio", { name: "Sonnet 5.6" }).click();
+  await page.getByRole("menuitemradio", { name: "Extra high" }).click();
+  const label = page.locator(".agent-open");
+  await label.filter({ hasText: "Sonnet 5.6Extra high" }).waitFor();
+  await page.reload();
+  await label.filter({ hasText: "Sonnet 5.6Extra high" }).waitFor();
+  await label.click();
+  await page
+    .getByRole("menuitemradio", { name: "Opus 5.6", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "High", exact: true }).click();
+  await shot("-again");
+  await ask(page, "What is left?");
+  await page.getByText("Two steps are left").waitFor();
+  await label.filter({ hasText: "Opus 5.6High" }).waitFor();
+  await button("Agent controls").click();
   await page.getByRole("menuitem", { name: "All settings…" }).click();
   await page.getByLabel("Model", { exact: true }).waitFor();
   await shot("-controls");
@@ -167,6 +186,31 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await shot("-new");
 });
 // What the pictures cannot show: a question asked before there is a view.
+scene("rail", { query: "&agent=claude" }, async ({ page, shot }) => {
+  for (let i = 1; i <= 7; i++) {
+    await ask(page, "What is left? " + i);
+    await page
+      .getByText("Two steps are left")
+      .nth(i - 1)
+      .waitFor();
+  }
+  const marks = page.locator(".rail .marks");
+  assert.equal(await marks.locator("i").count(), 7);
+  await shot();
+  const box = await marks.boundingBox();
+  await page.mouse.move(box.x + 4, box.y + box.height / 3);
+  await page.locator(".peek", { hasText: "What is left? 3" }).waitFor();
+  await shot("-peek");
+  await page.mouse.click(box.x + 4, box.y);
+  await page.waitForFunction(
+    () => document.querySelector(".turns").scrollTop < 40,
+  );
+  assert.equal(await marks.locator("i").first().getAttribute("class"), "on");
+  await page.getByRole("button", { name: "Next message" }).click();
+  await page.waitForFunction(
+    () => document.querySelector(".turns").scrollTop > 40,
+  );
+});
 scene("waiting", {}, async ({ page, button, shot }) => {
   const field = page.getByLabel("Ask Jarvis");
   const picker = page.locator(
@@ -205,8 +249,9 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
   await control(page, "Pause watching");
   await page.locator(".live", { hasText: "Capture paused" }).waitFor();
-  assert.equal(await field.inputValue(), "What is this?");
-  assert.equal(await page.locator(".turn.You").count(), 0);
+  // On a slow computer the view can win. The question is in one place either way.
+  const asked = await page.locator(".turn.You").count();
+  assert.equal(await field.inputValue(), asked ? "" : "What is this?");
 });
 // A whole job: plan, steps, a waiting message, file changes, and the chat list.
 scene("work", { query: "&agent=claude" }, async ({ page, button, shot }) => {

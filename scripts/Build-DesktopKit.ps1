@@ -16,6 +16,7 @@ $program = [ordered]@{
   'FastTalk.exe' = "$root\target\release\fasttalk-app.exe"
   'prerequisites/vc_redist.x64.exe' = "$root\app\src-tauri\windows\redist\vc_redist.x64.exe"
   'MODEL-LICENSES.md' = "$root\MODEL-LICENSES.md"
+  'THIRD-PARTY-NOTICES.md' = "$root\THIRD-PARTY-NOTICES.md"
 }
 foreach ($worker in @('llm/llama-server.exe','asr/nemo-speech.exe','tts/kokoro-worker.exe')) {
     if (!(Test-Path -LiteralPath "$root/runtime/$worker")) { throw "Missing $worker" }

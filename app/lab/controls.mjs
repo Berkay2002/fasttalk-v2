@@ -7,6 +7,7 @@ export const stop = (page) => control(page, "(Stop watching|End conversation)");
 export async function sessions(page) {
   await page.getByRole("button", { name: "Agent controls" }).click();
   await page.getByRole("menuitem", { name: "Agents in this chat" }).click();
+  await page.locator(".menu").waitFor({ state: "detached" });
 }
 // Sending the first message starts it too. This is for when nothing is asked yet.
 export async function begin(page) {

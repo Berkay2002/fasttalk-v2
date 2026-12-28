@@ -180,7 +180,7 @@ export async function screenSession({
         await button("New agent session").click();
         await page.getByLabel("New session agent").selectOption(id);
         await button("Switch session").click();
-        await button("Agent controls").filter({ hasText: name }).waitFor();
+        await page.locator(`.agent-open [data-of="${id}"]`).waitFor();
         await developmentMode(page, button, id);
       }
       const route = await query(

@@ -562,39 +562,123 @@ section > .more {
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
 }
+/* Your messages as marks at the left edge. Measures from T3 Code. */
 .rail {
   position: absolute;
-  right: 6px;
+  z-index: 4;
   top: 50%;
+  left: 32px;
   translate: 0 -50%;
-  display: flex;
-  flex-direction: column;
+  width: var(--reach);
+  height: min(var(--rail), max(64px, 100% - 236px));
 }
-.rail button {
-  width: 26px;
-  height: 11px;
+.rail .marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
-  justify-content: flex-end;
+  overflow: visible;
 }
-.rail button::after {
+.rail .marks::before {
   content: "";
-  width: 12px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--line-strong);
-  transition:
-    width 140ms var(--ease-out),
-    background 140ms;
+  position: absolute;
+  inset: -4px 0;
 }
-.rail button:is(:hover, :focus-visible):enabled {
+.rail .marks:is(:hover, :active, :focus-visible):enabled {
   background: none;
   outline: none;
+  transform: none;
 }
-.rail button:is(:hover, :focus-visible)::after {
-  width: 20px;
+.rail .marks i {
+  position: absolute;
+  left: 0;
+  width: 24px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  transform: scaleX(0.333);
+  transform-origin: left;
+  transition: transform 150ms var(--ease-out);
+}
+.rail .marks i.on {
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+.rail .marks i[data-near="2"] {
+  transform: scaleX(0.417);
+}
+.rail .marks i[data-near="1"] {
+  transform: scaleX(0.667);
+}
+.rail .marks i[data-near="0"] {
+  transform: none;
   background: var(--text);
+}
+.rail > .icon {
+  position: absolute;
+  left: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.rail > .icon:first-child {
+  bottom: calc(100% + 6px);
+}
+.rail > .icon:not(:first-child) {
+  top: calc(100% + 6px);
+}
+.rail > .icon:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.rail > .icon:disabled:hover {
+  opacity: 0.4;
+}
+/* Too little room beside the chat: it waits at the edge until you point there. */
+.rail.tight {
+  left: 0;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.rail.tight:is(:hover, :focus-within) {
+  opacity: 1;
+}
+.rail.tight > .icon {
+  display: none;
+}
+.peek {
+  position: absolute;
+  left: 32px;
+  translate: 0 -50%;
+  width: 320px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--popover) 90%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  font-size: 0.929rem;
+  pointer-events: none;
+}
+.peek b {
+  display: block;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peek span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--dim);
 }
 .quote {
   position: fixed;
@@ -811,13 +895,46 @@ section > .more {
 .composer .rights {
   color: var(--dim);
 }
+.composer :is(.agent-open, .rights) svg {
+  width: 16px;
+  height: 16px;
+}
 .composer .agent-open {
-  color: var(--text);
+  gap: 6px;
+  color: var(--soft);
+  font-weight: 500;
 }
 .composer .agent-open small {
-  margin-left: 4px;
-  color: var(--faint);
+  margin-left: -2px;
+  color: var(--dim);
   font-size: inherit;
+  font-weight: 430;
+}
+.composer .agent-open:hover {
+  color: var(--text);
+}
+/* Drawn in the colour of the text, except where the maker has its own. */
+.logo {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--of) center / contain no-repeat;
+  -webkit-mask: var(--of) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+.logo[data-of="local"] {
+  --of: url("../assets/logos/qwen.svg");
+}
+.logo[data-of="claude"] {
+  --of: url("../assets/logos/claude.svg");
+  color: #d97757;
+}
+.logo[data-of="codex"] {
+  --of: url("../assets/logos/openai.svg");
+}
+.logo[data-of="hermes"] {
+  --of: url("../assets/logos/hermes.svg");
 }
 .usage {
   display: grid;

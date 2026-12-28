@@ -1,3 +1,4 @@
+import { Logo } from "./Logo";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -184,6 +185,7 @@ export function ThreadPanel({
                 setProblem("");
               }}
             >
+              <Logo of={slot.workspace?.agent} />
               <span>
                 <strong>{slot.name}</strong>
                 <small>

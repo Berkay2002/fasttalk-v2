@@ -412,8 +412,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 40px;
-  padding: 4px 6px;
+  padding: 6px 4px 0;
 }
 .place > i {
   flex: 1;
@@ -448,9 +447,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
-  background: var(--raised);
-  box-shadow: var(--float);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--field);
+  box-shadow: 0 1px 2px #0000000d;
 }
 .composer textarea {
   border: 0;
@@ -459,44 +459,63 @@
   font-size: 1rem;
   line-height: 1.5;
   border-radius: 0;
-  padding: 14px 14px 2px;
-  min-height: 56px;
+  padding: 16px 16px 8px;
+  min-height: 70px;
   field-sizing: content;
-  max-height: 168px;
+  max-height: 200px;
 }
 .composer .tools {
-  padding: 4px 8px 8px;
+  padding: 0 8px 8px;
+  gap: 2px;
 }
 .composer .tools > i {
   flex: 1;
 }
-.composer .tools > .icon.quiet {
-  color: var(--text);
+.composer .tools > :is(.icon, .agent-open, .rights) {
+  border-radius: 8px;
 }
 .composer .tools > .icon svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 .composer .send {
   flex: none;
-  width: 28px;
+  width: 32px;
+  height: 32px;
+  margin-left: 6px;
   padding: 0;
+  border: 0;
+  transition:
+    transform 150ms var(--ease-out),
+    background 150ms;
+}
+.composer .stop {
+  background: color-mix(in srgb, var(--stop) 90%, transparent);
+  color: #fff;
 }
 .composer .primary {
   background: var(--fill);
   color: var(--on-fill);
 }
 .composer .send:disabled {
-  opacity: 0.5;
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--faint);
 }
 @media (hover: hover) {
+  .composer .send:hover:enabled {
+    transform: scale(1.05);
+  }
+  .composer .stop:hover:enabled {
+    background: var(--stop);
+  }
   .composer .primary:hover:enabled {
     background: color-mix(in srgb, var(--fill) 86%, #000);
   }
 }
 .composer .send svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 .composer .send svg[fill="currentColor"] {
   width: 11px;
@@ -1080,13 +1099,15 @@ progress::-webkit-progress-value {
   flex: 1;
   height: auto;
   min-height: 50px;
-  justify-content: space-between;
+  gap: 12px;
+  justify-content: flex-start;
   text-align: left;
   padding: 7px 14px;
   border-radius: 14px;
   background: none;
 }
 .session-choice span {
+  flex: 1;
   min-width: 0;
 }
 .session-choice :is(strong, small) {

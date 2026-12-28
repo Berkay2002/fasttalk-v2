@@ -28,8 +28,47 @@ export type Option = {
   description?: string;
   category?: string;
   value: string | boolean;
-  choices?: { id: string; name: string; group?: string }[];
+  choices?: {
+    id: string;
+    name: string;
+    group?: string;
+    description?: string;
+  }[];
 };
+// What an agent offered in its last new session, and what you picked from it.
+export type Known = { options: Option[]; picked: Record<string, string> };
+// The logo in front already says who makes it.
+export const shortName = (name: string) =>
+  name.replace(/^claude\s+/i, "").replace(/^x-?high$/i, "Extra high");
+export const isDefault = (name: string) => /^default\b/i.test(name);
+export const tuned = (options: Option[] = []) =>
+  options.filter(
+    (o) =>
+      o.choices && (o.category === "model" || o.category === "thought_level"),
+  );
+export const withPicks = (known?: Known) =>
+  (known?.options ?? []).map((o) =>
+    o.choices?.some((c) => c.id === known!.picked[o.id])
+      ? { ...o, value: known!.picked[o.id] }
+      : o,
+  );
+// A default model has its real name in its description: "Opus 5.6 · For …".
+export const defaultName = (description = "") =>
+  shortName(description.split(/ · | with /)[0]);
+// "Opus 5.6" and "High".
+export function modelLabel(options: Option[]) {
+  const [model, effort] = ["model", "thought_level"].map((category) => {
+    const o = options.find((o) => o.category === category);
+    return o?.choices?.find((c) => c.id === o.value) ?? undefined;
+  });
+  return {
+    model:
+      model && isDefault(model.name) && model.description
+        ? defaultName(model.description)
+        : model?.name,
+    effort: effort && !isDefault(effort.name) ? effort.name : undefined,
+  };
+}
 export type Controls = AgentFeatures & {
   options: Option[];
   commands: { name: string; description: string }[];

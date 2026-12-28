@@ -33,7 +33,7 @@
     transform: scale(0.97);
   }
 }
-.menu > button {
+.menu button {
   display: flex;
   width: 100%;
   height: auto;
@@ -48,26 +48,26 @@
   border-radius: 10px;
   transition: none;
 }
-.menu > button:active:enabled {
+.menu button:active:enabled {
   transform: none;
 }
-.menu > button:is(:focus, :hover):not([aria-disabled="true"]) {
+.menu button:is(:focus, :hover):not([aria-disabled="true"]) {
   background: var(--press);
   outline: none;
 }
-.menu > button[aria-disabled="true"] {
+.menu button[aria-disabled="true"] {
   color: var(--faint);
 }
-.menu > button.danger {
+.menu button.danger {
   color: var(--bad);
 }
-.menu > button > svg {
+.menu button > svg {
   color: var(--soft);
 }
-.menu > button:is(.danger, [aria-disabled="true"]) > svg {
+.menu button:is(.danger, [aria-disabled="true"]) > svg {
   color: inherit;
 }
-.menu > button > span {
+.menu button > span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -77,7 +77,7 @@
   font-style: normal;
   color: var(--faint);
 }
-.menu > button em {
+.menu button em {
   display: block;
   font-size: 0.857rem;
   line-height: 1.35;
@@ -91,7 +91,7 @@
   border: 0;
   border-top: 1px solid var(--line);
 }
-.menu > small {
+.menu small {
   display: block;
   padding: 5px 8px 4px;
   font-size: inherit;
@@ -103,7 +103,7 @@
   max-width: none;
   border-radius: 18px;
 }
-.menu.wide > button em {
+.menu.wide button em {
   display: inline;
   margin-left: 8px;
   font-size: inherit;
@@ -123,53 +123,64 @@ kbd {
 .menu kbd {
   margin-left: 14px;
 }
-/* One of a few steps, less to more. */
-.slider {
-  min-width: 228px;
-  padding: 5px 6px 6px;
+/* Who answers, with what and how hard: three columns. */
+.menu.picks {
+  max-width: 92vw;
 }
-.slider > span {
-  display: block;
-  padding: 0 2px 9px;
-}
-.slider > div {
-  position: relative;
+.picker {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 24px;
-  padding: 0 11px;
-  border-radius: 12px;
-  background: linear-gradient(var(--fill), var(--fill)) 0 0 /
-    calc(12px + (100% - 24px) * var(--at)) 100% no-repeat var(--press);
+  height: 276px;
+  margin: -6px -6px 6px;
+  border-bottom: 1px solid var(--line);
 }
-.slider i {
-  width: 4px;
-  height: 4px;
-  margin: -1px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 38%, transparent);
+.picker > div {
+  flex: none;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-.slider input[type="range"] {
+.picker .agents {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 48px;
+  border-right: 1px solid var(--line);
+}
+.picker .models {
+  flex: 1;
+  width: 216px;
+}
+.picker .effort {
+  width: 156px;
+  border-left: 1px solid var(--line);
+}
+.menu .agents button {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dim);
+}
+.menu .agents button[aria-checked="true"] {
+  background: var(--press);
+  color: var(--text);
+}
+.agents button span {
   position: absolute;
-  inset: 0 -1px;
-  width: calc(100% + 2px);
-  height: 100%;
-  margin: 0;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
-.slider input[type="range"]::-webkit-slider-runnable-track {
-  height: 24px;
-  background: none;
+.agents button span + svg {
+  display: none;
 }
-.slider input[type="range"]::-webkit-slider-thumb {
-  width: 26px;
-  height: 26px;
-  margin-top: -1px;
-  background: #fff;
-  box-shadow: 0 1px 4px #0005;
+.agents .logo {
+  width: 20px;
+  height: 20px;
 }
-:root[data-theme="light"] .slider i {
-  background: #0003;
+.agents [role="menuitem"] {
+  margin-top: auto;
 }
 
 /* Tips */

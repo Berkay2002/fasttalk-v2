@@ -8,6 +8,12 @@ import {
   chooseWorkspace,
   delegatedRequest,
   type AgentId,
+  type Option,
+  tuned,
+  isDefault,
+  defaultName,
+  withPicks,
+  modelLabel,
   agentMessage,
   type Controls,
   type AgentSession,
@@ -74,12 +80,14 @@ import {
   type Chat,
 } from "./chats";
 import { Message, Answer, type Acts, type Turn } from "./Message";
+import { Rail } from "./Rail";
+import { Logo } from "./Logo";
 import { Composer, type Suggestion } from "./Composer";
 import { textFile, type Attachment } from "./attachments";
 import { CommandMenu, type Entry } from "./CommandMenu";
 import { ChangesPanel } from "./Changes";
 import { Find } from "./Find";
-import { Plan, Working } from "./Work";
+import { Plan, Working } from "./WorkSteps";
 import { files as changedFiles, noWork, type Work } from "./work";
 import { Resizer } from "../components/Resizer";
 import {
@@ -89,8 +97,9 @@ import {
   toast,
   updateMenu,
   type Item,
+  type Picker,
 } from "../components/Overlay";
-import { defaults, scheme, setPrefs, usePrefs } from "../prefs";
+import { defaults, getPrefs, scheme, setPrefs, usePrefs } from "../prefs";
 import { keysOf, type Command } from "../shortcuts";
 import { os } from "../platform";
 import { useShortcuts } from "../useShortcuts";
@@ -108,6 +117,9 @@ import {
   Bell,
   Bookmark,
   Bot,
+  ListPlus,
+  Lock,
+  LockOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -116,6 +128,7 @@ import {
   Code,
   Copy,
   CornerDownRight,
+  CornerUpRight,
   EyeOff,
   FileDiff,
   FlaskConical,
@@ -136,6 +149,7 @@ import {
   PanelLeft,
   PanelRight,
   Paperclip,
+  PenLine,
   Pause,
   Pencil,
   PictureInPicture2,
@@ -213,7 +227,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   }
   const began = useRef(0);
   const [agentOptions, setAgentOptions] = useState<Controls | null>(null);
-  const model = agentOptions?.options.find((o) => o.category === "model");
   const [inspectTask, setInspectTask] = useState(false);
   const [inspectAgent, setInspectAgent] = useState(false);
   function getAgent() {
@@ -280,7 +293,40 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       }
       if (agent.current !== client) throw Error("Interrupted");
     }
+    if (!client.sessionId && workspace) {
+      await client.inspect();
+      await prepare(client, workspace.agent);
+      if (agent.current !== client) throw Error("Interrupted");
+    }
     return client;
+  }
+  // A new session starts with the model and effort you last picked for this agent.
+  async function prepare(client: AgentSession, id: AgentId) {
+    const offered = () =>
+      tuned(
+        thread.current?.slots.find((s) => s.client === client)?.options
+          ?.options,
+      );
+    const picked = getPrefs().models[id]?.picked ?? {};
+    // The model first, because it decides which efforts there are.
+    for (const category of ["model", "thought_level"]) {
+      const o = offered().find((o) => o.category === category);
+      const to = o && picked[o.id];
+      if (!to || to === o.value || !o.choices!.some((c) => c.id === to))
+        continue;
+      try {
+        await client.configure(o.id, to);
+      } catch {
+        // It keeps its own choice, and the message field shows which.
+      }
+    }
+    if (offered().length)
+      setPrefs({
+        models: {
+          ...getPrefs().models,
+          [id]: { options: offered(), picked },
+        },
+      });
   }
   function switchSession(next: Slot, transfer: boolean) {
     const live = thread.current;
@@ -378,7 +424,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [side, setSide] = useState(true);
   const { features, missing } = useSupport();
   const [queued, setQueued] = useState(""); // Asked before there is a view.
-  const queuedFiles = useRef<Attachment[]>([]);
+  // Taken once: it is either asked or given back, also when both come together.
+  const waiting = useRef<{ text: string; files: Attachment[] } | null>(null);
   const [queue, setQueue] = useState<Waiting[]>([]); // Asked while it works.
   const [held, setHeldQueue] = useState(false); // You stopped it, so they wait.
   const [attached, setAttached] = useState<Attachment[]>([]);
@@ -977,9 +1024,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   // The first question can be typed before a conversation exists.
   useEffect(() => {
     if (!queued || !active || busy || !(screenOff || frame)) return;
+    const next = waiting.current;
+    waiting.current = null;
     setQueued("");
-    void ask(queued, queuedFiles.current);
-    queuedFiles.current = [];
+    if (next) void ask(next.text, next.files);
   }, [queued, active, busy, screenOff, frame]);
   const usable = loaded || !!problem; // Unreadable memory must not lock the rest.
   useEffect(() => {
@@ -996,11 +1044,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   }, [voice.partial, thinking]);
   // The view it asked about will not come: hand the words back.
   function unqueue() {
-    setQuestion((v) => [queued, v].filter(Boolean).join(" "));
+    const back = waiting.current;
+    waiting.current = null;
     setQueued("");
-    const back = queuedFiles.current;
-    queuedFiles.current = [];
-    if (back.length) setAttached((now) => [...back, ...now].slice(0, 10));
+    if (!back) return;
+    setQuestion((v) => [back.text, v].filter(Boolean).join(" "));
+    if (back.files.length)
+      setAttached((now) => [...back.files, ...now].slice(0, 10));
   }
   async function start(memoryOnly = false) {
     if ((memoryOnly ? !loaded && !session.current : !readyToWatch) || busy)
@@ -1877,7 +1927,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       setAttached([]);
       return ask(text, files);
     }
-    queuedFiles.current = files;
+    waiting.current = { text, files };
     setQueued(text);
     clear();
     await start(!readyToWatch);
@@ -2115,100 +2165,177 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     if (name === book.project) await openChat();
     setBook((b) => removeProject(b, name));
   }
-  // Who answers, and how. The same menu before and during a conversation.
-  function agentItems(problem = ""): Item[] {
+  // Who answers, with which model and how hard it thinks. The same before and
+  // during a conversation: what you pick stays for that agent's next chats.
+  const tuning = agentOptions
+    ? tuned(agentOptions.options)
+    : withPicks(prefs.models[workspace?.agent ?? ""]);
+  const picking = useRef<{ at: Element; problem?: string } | null>(null);
+  useEffect(() => {
+    if (picking.current) updateMenu(picking.current.at, agentItems);
+  });
+  function agentItems(): Picker {
     const slots = thread.current?.slots;
     const wait = locked && "Wait for the answer, or stop it first";
-    const options = thread.current?.active.options?.options ?? [];
-    return [
-      { heading: "Talk to" },
-      ...(slots
-        ? slots.map((next) => ({
-            label: next.workspace ? next.name : "Local model",
-            hint: next.disconnected ? "Disconnected" : next.savedTitle,
-            on: next === slot,
-            off: next !== slot && (next.disconnected || wait),
-            run: () => next !== slot && pickSession(next),
-          }))
-        : (["", ...Object.keys(agents)] as (AgentId | "")[]).map((id) => ({
-            label: id ? agents[id].name : "Local model",
-            hint: id ? undefined : "Stays on this computer",
-            on: id === (workspace?.agent ?? ""),
-            off: (!loaded && "Memory is still loading") || wait,
-            run: () => chooseAgent(id),
-          }))),
-      ...(slots
-        ? [
-            {
-              label: "Agents in this chat…",
-              icon: <Bot />,
-              off: wait,
-              run: () => setSwitching(true),
-            },
-            {
-              label: "Add an agent…",
-              icon: <Plus />,
-              off: wait,
-              run: () => setSwitching("add"),
-            },
-          ]
-        : workspace
+    const options = agentOptions?.options ?? tuning;
+    const rows = (o: Option, stay = false): Item[] =>
+      o.choices!.map((c) => {
+        const usual = isDefault(c.name);
+        return {
+          label: usual ? "Default" : c.name,
+          hint: usual && c.description ? defaultName(c.description) : undefined,
+          on: c.id === o.value,
+          off: wait,
+          stay,
+          run: () => void configure(o.id, c.id),
+        };
+      });
+    const model = options.find((o) => o.category === "model" && o.choices);
+    const note = picking.current?.problem;
+    return {
+      agents: [
+        ...(slots
+          ? slots.map((next): Item => {
+              const name = next.workspace ? next.name : local;
+              return {
+                label: name,
+                tip: [
+                  name,
+                  next.disconnected ? "Disconnected" : next.savedTitle,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                icon: <Logo of={next.workspace?.agent} />,
+                on: next === slot,
+                off: next !== slot && (next.disconnected || wait),
+                run: () => next !== slot && pickSession(next),
+              };
+            })
+          : (["", ...Object.keys(agents)] as (AgentId | "")[]).map(
+              (id): Item => ({
+                label: id ? agents[id].name : local,
+                tip: id ? agents[id].name : local,
+                icon: <Logo of={id} />,
+                on: id === (workspace?.agent ?? ""),
+                off: (!loaded && "Memory is still loading") || wait,
+                stay: true,
+                run: () => id !== (workspace?.agent ?? "") && chooseAgent(id),
+              }),
+            )),
+        ...(slots
           ? [
               {
-                label: workspace.cwd ? "Change folder…" : "Choose a folder…",
-                hint: workspace.cwd,
-                icon: <Folder />,
-                run: () => void chooseFolder(workspace.agent),
+                label: "Add an agent…",
+                tip: "Add an agent",
+                icon: <Plus />,
+                off: wait,
+                run: () => setSwitching("add"),
               },
             ]
           : []),
-      ...(active && external
+      ],
+      models: workspace
         ? [
-            ...options
-              .filter((o) => o.choices && o.category !== "mode")
-              .flatMap((o): Item[] => {
-                const steps = o.choices!.map((c) => ({
-                  label: c.name,
-                  on: c.id === o.value,
-                  off: wait,
-                  run: () => configure(o.id, c.id),
-                }));
-                const at = steps.findIndex((s) => s.on);
-                return o.category === "thought_level" &&
-                  steps.length > 2 &&
-                  at >= 0 &&
-                  !wait
-                  ? ["-", { slider: o.name, steps, at }]
-                  : ["-", { heading: o.name }, ...steps];
-              }),
-            "-" as const,
-            ...(!options.length
-              ? [{ label: problem || "Loading models…", off: true }]
-              : []),
-            {
-              label: "All settings…",
-              icon: <SlidersHorizontal />,
-              off: wait,
-              run: () => setInspectAgent(true),
-            },
+            { heading: plan.conversation },
+            ...(model
+              ? rows(model, true)
+              : [
+                  {
+                    label:
+                      note ||
+                      (active
+                        ? options.length
+                          ? "Chooses its own model"
+                          : "Loading models…"
+                        : "Its models show up after your first message"),
+                    off: true,
+                  },
+                ]),
           ]
-        : []),
-    ];
+        : [
+            { heading: "On this computer" },
+            { label: local, on: true, run: () => {} },
+          ],
+      effort: options
+        .filter((o) => o.choices && o !== model && o.category !== "mode")
+        .sort(
+          (a, b) =>
+            Number(b.category === "thought_level") -
+            Number(a.category === "thought_level"),
+        )
+        .flatMap((o, i) => [
+          ...(i ? ["-" as const] : []),
+          { heading: o.category === "thought_level" ? "Effort" : o.name },
+          ...rows(o),
+        ]),
+      foot: [
+        ...(slots
+          ? [
+              {
+                label: "Agents in this chat…",
+                icon: <Bot />,
+                off: wait,
+                run: () => setSwitching(true),
+              },
+            ]
+          : workspace
+            ? [
+                {
+                  label: workspace.cwd ? "Change folder…" : "Choose a folder…",
+                  hint: workspace.cwd,
+                  icon: <Folder />,
+                  run: () => void chooseFolder(workspace.agent),
+                },
+              ]
+            : [
+                {
+                  label: "Agent settings…",
+                  icon: <SlidersHorizontal />,
+                  run: () => setSettings("agents"),
+                },
+              ]),
+        ...(active && external
+          ? [
+              {
+                label: "All settings…",
+                icon: <SlidersHorizontal />,
+                off: wait,
+                run: () => setInspectAgent(true),
+              },
+            ]
+          : []),
+      ],
+    };
   }
-  function configure(id: string, value: string) {
-    getAgent()
-      .configure(id, value)
-      .catch((e) => toast(errorMessage(e)));
+  async function configure(id: string, value: string | boolean) {
+    const agent = workspace?.agent;
+    try {
+      if (agentOptions) await getAgent().configure(id, value);
+    } catch (e) {
+      return toast(errorMessage(e));
+    }
+    if (!agent || typeof value !== "string" || !tuning.some((o) => o.id === id))
+      return;
+    const all = getPrefs().models;
+    const now = thread.current?.active.options;
+    setPrefs({
+      models: {
+        ...all,
+        [agent]: {
+          options: now ? tuned(now.options) : tuning,
+          picked: { ...all[agent]?.picked, [id]: value },
+        },
+      },
+    });
   }
   function pickAgent(at: Element) {
+    picking.current = { at };
     openMenu(at, agentItems(), true);
     if (active && external && !agentOptions && !locked)
-      inspect()
-        .then(() => updateMenu(at, agentItems()))
-        .catch((e) => {
-          setIssue(plan.conversation + " · " + errorMessage(e));
-          updateMenu(at, agentItems("Couldn’t load models"));
-        });
+      inspect().catch((e) => {
+        setIssue(plan.conversation + " · " + errorMessage(e));
+        picking.current = { at, problem: "Couldn’t load models" };
+      });
   }
   // Only ask when there is recent chat worth bringing along.
   // While sharing, also say where the screen will go.
@@ -2253,7 +2380,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const noFiles =
     external || (!active && workspace)
       ? ""
-      : "Local chat can’t read files. Choose an agent first.";
+      : "The local model can’t read files. Choose an agent first.";
   const canChange = useMemo(
     () => changedFiles(history.flatMap((t) => t.steps ?? [])).length,
     [history],
@@ -2732,7 +2859,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     active && external
       ? agentOptions?.options.find((o) => o.category === "mode")
       : undefined;
-  const modelName = model?.choices?.find((c) => c.id === model.value)?.name;
+  const talksTo = active ? external : workspace;
+  const Rights = /bypass|full|yolo|never/i.test(String(rights?.value))
+    ? LockOpen
+    : /edit|auto/i.test(String(rights?.value))
+      ? PenLine
+      : Lock;
+  const { model: modelName, effort } = modelLabel(talksTo ? tuning : []);
   const addItems = (): Item[] => [
     {
       label: "Attach files or pictures",
@@ -3128,7 +3261,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           name={plan.conversation}
           state={agentOptions}
           connect={inspect}
-          change={(id, value) => getAgent().configure(id, value)}
+          change={configure}
           command={(v) => {
             setQuestion(v);
             setInspectAgent(false);
@@ -3599,39 +3732,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               </div>
             )}
             {windowSet}
-            {sourcePicker && (
-              <div className="place">
-                {sourcePicker}
-                {!active && (
-                  <div className="source">
-                    <Folder />
-                    <span aria-hidden>{book.project}</span>
-                    <select
-                      aria-label="Current project"
-                      value={book.project}
-                      disabled={busy || voice.busy || !loaded}
-                      onChange={(e) =>
-                        setBook((b) => changeProject(b, e.target.value))
-                      }
-                    >
-                      {book.projects.map((name) => (
-                        <option key={name}>{name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <i />
-                {active && screenOff && target && !compact && (
-                  <button
-                    type="button"
-                    disabled={busy || !readyToWatch}
-                    onClick={() => void start(false)}
-                  >
-                    {paused ? "Resume watching" : "Share window"}
-                  </button>
-                )}
-              </div>
-            )}
           </div>
           <Composer
             field={field}
@@ -3649,11 +3749,9 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             noFiles={noFiles}
             past={past}
             placeholder={
-              external || (!active && !target && workspace)
-                ? history.length
-                  ? "Ask for follow-up changes…"
-                  : "Ask " + plan.conversation + " to do anything…"
-                : "Ask Jarvis…"
+              noFiles
+                ? "Ask anything. / commands"
+                : "Ask anything. @ notes, / commands"
             }
             top={
               (voice.listening || voice.busy) && (
@@ -3666,48 +3764,36 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             left={(choose) => {
               attach.current = choose;
               return (
-                !compact && (
-                  <>
+                !compact &&
+                (watching ? (
+                  <button
+                    type="button"
+                    className="quiet icon"
+                    title="Add files and more"
+                    aria-label="Add files and more"
+                    onClick={(e) =>
+                      openMenu(e.currentTarget.closest(".composer")!, [
+                        { heading: "Add" },
+                        ...addItems(),
+                      ])
+                    }
+                  >
+                    <Plus />
+                  </button>
+                ) : (
+                  // The local model has no use for files.
+                  !noFiles && (
                     <button
                       type="button"
                       className="quiet icon"
-                      title="Add files and more"
-                      aria-label="Add files and more"
-                      onClick={(e) =>
-                        openMenu(e.currentTarget.closest(".composer")!, [
-                          { heading: "Add" },
-                          ...addItems(),
-                        ])
-                      }
+                      title={tip("attach", "Add files")}
+                      aria-label="Add files"
+                      onClick={choose}
                     >
-                      <Plus />
+                      <Paperclip />
                     </button>
-                    {rights?.choices && (
-                      <button
-                        type="button"
-                        className="quiet rights"
-                        title={rights.description ?? rights.name}
-                        aria-label={rights.name}
-                        disabled={thinking || busy}
-                        onClick={(e) =>
-                          openMenu(e.currentTarget, [
-                            { heading: rights.name },
-                            ...rights.choices!.map((c) => ({
-                              label: c.name,
-                              on: c.id === rights.value,
-                              run: () => configure(rights.id, c.id),
-                            })),
-                          ])
-                        }
-                      >
-                        <span>
-                          {rights.choices.find((c) => c.id === rights.value)
-                            ?.name ?? rights.name}
-                        </span>
-                      </button>
-                    )}
-                  </>
-                )
+                  )
+                ))
               );
             }}
           >
@@ -3720,14 +3806,45 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 type="button"
                 className="quiet agent-open"
                 aria-label="Agent controls"
-                title={tip("agent", "Choose agent and model")}
+                title={tip(
+                  "agent",
+                  (talksTo ? plan.conversation : "On this computer") +
+                    " · Choose model",
+                )}
                 onClick={(e) => pickAgent(e.currentTarget)}
               >
+                <Logo of={talksTo?.agent} />
+                <span>{talksTo ? modelName || plan.conversation : local}</span>
+                {effort && <small>{effort}</small>}
+              </button>
+            )}
+            {!compact && rights?.choices && (
+              <button
+                type="button"
+                className="quiet rights"
+                title={rights.description ?? rights.name}
+                aria-label={rights.name}
+                disabled={thinking || busy}
+                onClick={(e) =>
+                  openMenu(
+                    e.currentTarget,
+                    [
+                      { heading: rights.name },
+                      ...rights.choices!.map((c) => ({
+                        label: c.name,
+                        hint: c.description,
+                        on: c.id === rights.value,
+                        run: () => void configure(rights.id, c.id),
+                      })),
+                    ],
+                    true,
+                  )
+                }
+              >
+                <Rights />
                 <span>
-                  {(active ? external : workspace)
-                    ? plan.conversation
-                    : "Local model"}
-                  {external && modelName && <small>{modelName}</small>}
+                  {rights.choices.find((c) => c.id === rights.value)?.name ??
+                    rights.name}
                 </span>
               </button>
             )}
@@ -3745,7 +3862,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             {micButton}
             {(thinking || voice.speaking) && !question && !attached.length ? (
               <button
-                className="primary send"
+                className="stop send"
                 aria-label="Interrupt"
                 title={"Stop\tEscape"}
                 type="button"
@@ -3773,7 +3890,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   (!active && !target && !loaded)
                 }
               >
-                <ArrowUp />
+                {!thinking ? (
+                  <ArrowUp />
+                ) : prefs.followUp === "queue" ? (
+                  <ListPlus />
+                ) : (
+                  <CornerUpRight />
+                )}
               </button>
             ) : needsFolder ? (
               <button
@@ -3794,6 +3917,39 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               </button>
             )}
           </Composer>
+          {sourcePicker && (
+            <div className="place">
+              {sourcePicker}
+              {!active && (
+                <div className="source">
+                  <Folder />
+                  <span aria-hidden>{book.project}</span>
+                  <select
+                    aria-label="Current project"
+                    value={book.project}
+                    disabled={busy || voice.busy || !loaded}
+                    onChange={(e) =>
+                      setBook((b) => changeProject(b, e.target.value))
+                    }
+                  >
+                    {book.projects.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <i />
+              {active && screenOff && target && !compact && (
+                <button
+                  type="button"
+                  disabled={busy || !readyToWatch}
+                  onClick={() => void start(false)}
+                >
+                  {paused ? "Resume watching" : "Share window"}
+                </button>
+              )}
+            </div>
+          )}
           {notice && (!compact || (watching && route)) && (
             <small className="foot">{notice}</small>
           )}
@@ -4136,30 +4292,5 @@ function Usage({ used, size }: { used: number; size: number }) {
     </span>
   );
 }
-// A mark for each of your questions, to jump between in a long chat.
-function Rail({
-  turns,
-  inside,
-}: {
-  turns: Turn[];
-  inside: React.RefObject<HTMLElement | null>;
-}) {
-  const mine = turns.filter((t) => t.who === "You");
-  if (mine.length < 3) return null;
-  return (
-    <nav className="rail" aria-label="Your messages">
-      {mine.slice(-30).map((t) => (
-        <button
-          key={t.id}
-          title={titleOf(t.text)}
-          aria-label={"Go to: " + titleOf(t.text)}
-          onClick={() =>
-            inside.current
-              ?.querySelector(`[data-turn="${t.id}"]`)
-              ?.scrollIntoView({ block: "start" })
-          }
-        />
-      ))}
-    </nav>
-  );
-}
+// The model on this computer.
+const local = "Qwen3-VL";

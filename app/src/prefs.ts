@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Known } from "./jarvis/capabilities.ts";
 
 // How FastTalk looks and feels on this computer. Nothing private lives here,
 // so it is plain local storage and is ready before the first paint.
@@ -26,6 +27,7 @@ export type Prefs = {
   nav: number;
   side: number;
   keys: Record<string, string>; // Command id to its own shortcut, "" for none.
+  models: Record<string, Known>; // By agent, so a new chat shows and keeps them.
 };
 export const defaults: Prefs = {
   mode: "system",
@@ -50,6 +52,7 @@ export const defaults: Prefs = {
   nav: 260,
   side: 400,
   keys: {},
+  models: {},
 };
 type Preset = Record<
   "dark" | "light",
@@ -156,6 +159,14 @@ export function readPrefs(text: string | null): Prefs {
       : [],
     nav: between(p.nav, 220, 420, d.nav),
     side: between(p.side, 340, 900, d.side),
+    models: Object.fromEntries(
+      Object.entries(p.models ?? {}).filter(
+        ([, k]) =>
+          k?.picked &&
+          Array.isArray(k.options) &&
+          k.options.every((o) => o?.id && Array.isArray(o.choices)),
+      ),
+    ),
     keys: Object.fromEntries(
       Object.entries(p.keys ?? {}).filter(([, v]) => typeof v === "string"),
     ),

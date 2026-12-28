@@ -77,7 +77,7 @@ if (!$SkipBuild) {
 $exe = Join-Path $program 'FastTalk.exe'
 New-Item -ItemType Directory -Force -Path $program | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'target/release/fasttalk-app.exe') -Destination $exe
-Copy-Item -LiteralPath (Join-Path $root 'MODEL-LICENSES.md') -Destination $program -Force
+Copy-Item -LiteralPath (Join-Path $root 'MODEL-LICENSES.md'),(Join-Path $root 'THIRD-PARTY-NOTICES.md') -Destination $program -Force
 Copy-Item -LiteralPath (Join-Path $root 'runtime') -Destination $program -Recurse -Force
 $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in @('Desktop','Programs')) {

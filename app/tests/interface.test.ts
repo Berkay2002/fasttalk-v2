@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { marks, seen, share } from "../src/jarvis/marks.ts";
 import { defaults, readPrefs, textOn } from "../src/prefs.ts";
 import { combos, keysOf, showKeys, usable } from "../src/shortcuts.ts";
 import {
@@ -202,4 +203,29 @@ test("the diff is smallest and keeps both line numbers", () => {
     diff("same", "same").map((l) => l.sign),
     [" "],
   );
+});
+test("marks beside a chat follow your messages", () => {
+  const turns = [
+    { id: "a", who: "You", text: "Fix `it`" },
+    { id: "b", who: "Jarvis", text: "On it" },
+    { id: "c", who: "Jarvis", text: "**Done**, see [the file](x)" },
+    { id: "d", who: "Activity", text: "Switched" },
+    { id: "e", who: "You", text: "Thanks" },
+  ];
+  assert.deepEqual(marks(turns), [
+    { id: "a", ask: "Fix it", answer: "Done, see the file" },
+    { id: "e", ask: "Thanks", answer: "" },
+  ]);
+  assert.deepEqual(
+    [share(3, 10, 20), share(0, 99, 9), share(98, 99, 9)],
+    [3, 0, 8],
+  );
+  // The long second answer fills the view, so only its mark is lit.
+  assert.deepEqual(seen([-900, -500, 1200], 0, 800), {
+    from: 1,
+    to: 1,
+    now: 1,
+  });
+  // Just jumped to the second message: Next goes on from there.
+  assert.equal(seen([-300, 24, 300], 0, 800).now, 1);
 });

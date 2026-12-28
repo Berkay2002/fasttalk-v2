@@ -21,7 +21,7 @@ import type { HelpKind } from "./memory";
 import type { Step } from "./work";
 import { Tally } from "./Changes";
 import { diff, files, tally } from "./work";
-import { Worked } from "./Work";
+import { Worked } from "./WorkSteps";
 
 export type Turn = Saved & {
   owner?: number;

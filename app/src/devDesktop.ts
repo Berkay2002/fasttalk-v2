@@ -240,6 +240,7 @@ async function writeScript(
 // The smallest agent that speaks the Agent Client Protocol.
 const agents = new Map<string, (message: Record<string, unknown>) => void>();
 let turn: number | null = null;
+const chosen: Record<string, string> = { model: "opus", effort: "high" };
 function agentReply(id: string, data: string) {
   const send = agents.get(id);
   if (!send) return;
@@ -249,10 +250,17 @@ function agentReply(id: string, data: string) {
       id: "model",
       name: "Model",
       category: "model",
-      currentValue: "opus",
+      currentValue: chosen.model,
       options: [
-        { value: "opus", name: "Opus" },
-        { value: "sonnet", name: "Sonnet" },
+        {
+          value: "default",
+          name: "Default (recommended)",
+          description: "Claude Opus 5.6 · For everyday tasks",
+        },
+        { value: "opus", name: "Claude Opus 5.6" },
+        { value: "fable", name: "Claude Fable 5.2" },
+        { value: "sonnet", name: "Claude Sonnet 5.6" },
+        { value: "haiku", name: "Claude Haiku 5.5" },
       ],
     },
     {
@@ -260,11 +268,13 @@ function agentReply(id: string, data: string) {
       id: "effort",
       name: "Effort",
       category: "thought_level",
-      currentValue: "high",
+      currentValue: chosen.effort,
       options: [
         { value: "low", name: "Low" },
         { value: "medium", name: "Medium" },
         { value: "high", name: "High" },
+        { value: "xhigh", name: "Xhigh" },
+        { value: "max", name: "Max" },
       ],
     },
     {
@@ -330,9 +340,15 @@ function agentReply(id: string, data: string) {
           updatedAt: new Date(Date.now() - i * 9e7).toISOString(),
         })),
       });
-    else if (m.method === "session/set_config_option")
-      done({ configOptions: options });
-    else if (m.method === "session/cancel" && turn !== null) {
+    else if (m.method === "session/set_config_option") {
+      chosen[m.params.configId] = m.params.value;
+      done({
+        configOptions: options.map((o) => ({
+          ...o,
+          currentValue: chosen[o.id] ?? o.currentValue,
+        })),
+      });
+    } else if (m.method === "session/cancel" && turn !== null) {
       send({ jsonrpc: "2.0", id: turn, result: { stopReason: "cancelled" } });
       turn = null;
     } else if (m.method === "session/prompt") {

@@ -11,7 +11,7 @@ Open **FastTalk Desktop** from the Start menu or desktop. The picker enumerates 
 3. Type a question or enable the microphone for English speech recognition and spoken replies. The first turn can take several seconds while the workers load. Interrupt a reply by speaking or pressing the square button. Use headphones to limit echo.
 4. Choose **Stop watching** to end the session and stop the native workers. The global shortcut **Ctrl + Alt + Shift + X** works when registered. If another program owns the shortcut, FastTalk shows a warning. Turning off the microphone alone leaves vision running.
 
-Open [Thread sessions](agents.md#switch-sessions-in-one-thread) with the agent’s name in the message box and **Agents in this chat**. Screens and voice stay available when you switch. The separate task agent can continue to work.
+Open [Thread sessions](agents.md#switch-sessions-in-one-thread) with the model in the message box and **Agents in this chat**. Screens and voice stay available when you switch. The separate task agent can continue to work.
 
 Try “How many trees were in the earlier order?” after switching apps or pausing capture. Expand **Screen sources** to see earlier text supplied to local vision, or the current and earlier text supplied to an agent. The app, title and capture time identify the source. These excerpts show what the model received. They can contain OCR mistakes and do not prove the answer was correct. Agent screenshots are kept out of this transcript view. FastTalk keeps up to 24 recent text observations in memory for up to 30 minutes of recall and selects at most three for a question. Pausing discards the live view. Previous evidence in the conversation remains until Stop.
 
