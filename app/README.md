@@ -1,7 +1,9 @@
 # FastTalk desktop app
 
-This directory contains the Tauri v2 shell and React frontend. Product logic
-lives in the Rust workspace crates. The WebView receives only narrow Tauri
+For the Windows companion, follow the [desktop setup and testing guide](../docs/desktop.md). The web build opens the workflow lab. The Windows shell opens the desktop window picker.
+
+This directory contains the Tauri v2 shell and React frontend. Workflow decisions live in `src/jarvis`. Rust workspace crates handle audio,
+model management and the original conversation mode. The WebView receives only narrow Tauri
 commands and never launches or controls native workers directly.
 
 From this directory:
@@ -12,8 +14,7 @@ npm run build
 npm run tauri dev
 ```
 
-The project currently uses loopback ports 18080 for llama.cpp and 18081 for
-NeMo-Speech.cpp. The CSP allows only those native worker endpoints.
+The native workers use loopback ports 18080 for llama.cpp, 18081 for NeMo-Speech.cpp and 18082 for Kokoro.
 
 ## Windows release
 

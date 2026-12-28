@@ -1,0 +1,78 @@
+{
+  "method": "Real Chrome and WinForms windows, scripted pairs, local vision, no declared goal or checklist. One expected comparison for each changed value, no offers for unchanged pairs. Timing from first destination preview to first displayed offer, excluding speech.",
+  "deadlineMs": 20000,
+  "sessions": 6,
+  "hits": 3,
+  "offers": 3,
+  "precision": 1,
+  "recall": 1,
+  "unnecessaryPerSession": 0,
+  "rows": [
+    {
+      "name": "Orchard layout",
+      "old": 4,
+      "value": 4,
+      "different": false,
+      "inferred": true,
+      "hit": false,
+      "latency": null,
+      "utterances": []
+    },
+    {
+      "name": "Orchard layout",
+      "old": 4,
+      "value": 7,
+      "different": true,
+      "inferred": true,
+      "hit": true,
+      "latency": 6956,
+      "utterances": [
+        "I saw 4 meters for planting distance in chrome.exe and 7 meters in powershell.exe. Want to compare them?powershell.exe · 2:05:47 AMSuggest less often"
+      ]
+    },
+    {
+      "name": "Booklet print order",
+      "old": 120,
+      "value": 120,
+      "different": false,
+      "inferred": true,
+      "hit": false,
+      "latency": null,
+      "utterances": []
+    },
+    {
+      "name": "Booklet print order",
+      "old": 120,
+      "value": 180,
+      "different": true,
+      "inferred": true,
+      "hit": true,
+      "latency": 7489,
+      "utterances": [
+        "I saw 120 gsm for paper weight in chrome.exe and 180 gsm in powershell.exe. Want to compare them?powershell.exe · 2:06:42 AMSuggest less often"
+      ]
+    },
+    {
+      "name": "Concert seating plan",
+      "old": 760,
+      "value": 760,
+      "different": false,
+      "inferred": true,
+      "hit": false,
+      "latency": null,
+      "utterances": []
+    },
+    {
+      "name": "Concert seating plan",
+      "old": 760,
+      "value": 720,
+      "different": true,
+      "inferred": true,
+      "hit": true,
+      "latency": 7972,
+      "utterances": [
+        "I saw 760 seats for guest capacity in chrome.exe and 720 seats in powershell.exe. Want to compare them?powershell.exe · 2:07:37 AMSuggest less often"
+      ]
+    }
+  ]
+}

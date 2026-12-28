@@ -1,0 +1,121 @@
+{
+  "method": "Synthetic local speech streamed at real time to Parakeet. Recognized text submitted to the desktop UI, answer rendered by Kokoro. Commit to first non-silent PCM including UI automation. No hardware microphone, end-of-turn detection or speaker playback.",
+  "workingSetMiB": {
+    "before": 2533,
+    "after": 3321,
+    "scope": "FastTalk and direct local model worker processes, excluding WebView2 and GPU memory"
+  },
+  "answerAccuracy": 0.8,
+  "firstAudioMs": {
+    "count": 10,
+    "p50": 5191,
+    "p95": 5538
+  },
+  "asrFinalMs": {
+    "count": 10,
+    "p50": 111,
+    "p95": 121
+  },
+  "answers": [
+    {
+      "question": "How many crates are shown?",
+      "transcript": "how many crates are shown",
+      "expected": "14",
+      "answer": "Based on the information in the image, there are 14 crates shown.",
+      "passed": true,
+      "asrMs": 72,
+      "responseMs": 952,
+      "firstAudioMs": 5200
+    },
+    {
+      "question": "What is the label color?",
+      "transcript": "what is the label color",
+      "expected": "Blue",
+      "answer": "Based on the information in the image, the label color is blue.",
+      "passed": true,
+      "asrMs": 114,
+      "responseMs": 451,
+      "firstAudioMs": 4587
+    },
+    {
+      "question": "How many crates are shown?",
+      "transcript": "how many crates are shown",
+      "expected": "26",
+      "answer": "Based on the information in the image, there are 14 crates shown.",
+      "passed": false,
+      "asrMs": 117,
+      "responseMs": 970,
+      "firstAudioMs": 5240
+    },
+    {
+      "question": "What is the label color?",
+      "transcript": "what is the label color",
+      "expected": "Green",
+      "answer": "Based on the information in the image, the label color is green.",
+      "passed": true,
+      "asrMs": 113,
+      "responseMs": 475,
+      "firstAudioMs": 4511
+    },
+    {
+      "question": "How many crates are shown?",
+      "transcript": "how many crates are shown",
+      "expected": "37",
+      "answer": "Based on the information in the image, there are 14 crates shown.",
+      "passed": false,
+      "asrMs": 110,
+      "responseMs": 970,
+      "firstAudioMs": 5191
+    },
+    {
+      "question": "What is the label color?",
+      "transcript": "what is the label color",
+      "expected": "Yellow",
+      "answer": "Based on the information in the image, the label color is yellow.",
+      "passed": true,
+      "asrMs": 110,
+      "responseMs": 456,
+      "firstAudioMs": 4585
+    },
+    {
+      "question": "How many crates are shown?",
+      "transcript": "how many crates are shown",
+      "expected": "41",
+      "answer": "Based on the information in the image, there are 41 crates shown.",
+      "passed": true,
+      "asrMs": 111,
+      "responseMs": 973,
+      "firstAudioMs": 5292
+    },
+    {
+      "question": "What is the label color?",
+      "transcript": "what is the label color",
+      "expected": "Red",
+      "answer": "Based on the information in the image, the label color is red.",
+      "passed": true,
+      "asrMs": 114,
+      "responseMs": 461,
+      "firstAudioMs": 4492
+    },
+    {
+      "question": "How many crates are shown?",
+      "transcript": "how many crates are shown",
+      "expected": "52",
+      "answer": "Based on the information in the image, there are 52 crates shown.",
+      "passed": true,
+      "asrMs": 103,
+      "responseMs": 940,
+      "firstAudioMs": 5538
+    },
+    {
+      "question": "What is the label color?",
+      "transcript": "what is the label color",
+      "expected": "Purple",
+      "answer": "Based on the information in the image, the label color is purple.",
+      "passed": true,
+      "asrMs": 121,
+      "responseMs": 972,
+      "firstAudioMs": 5317
+    }
+  ]
+}

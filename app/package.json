@@ -8,19 +8,35 @@
     "test": "node --test tests/*.test.ts",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "corpus": "node lab/corpus.mjs",
+    "evaluate": "node lab/evaluate.mjs",
+    "vision": "node lab/vision.mjs",
+    "record": "node lab/record.mjs",
+    "voice": "node lab/voice.mjs",
+    "test:demo": "npm run build && node lab/demo.mjs",
+    "standalone": "node lab/standalone.mjs"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "2.7.2",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "tesseract.js": "^7.0.0",
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
   }

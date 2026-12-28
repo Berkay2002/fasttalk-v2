@@ -1,0 +1,15 @@
+services:
+  dispatch:
+    build:
+      context: ./app
+      args:
+        SITE: dispatch
+    ports:
+      - "127.0.0.1:8131:80"
+  studio:
+    build:
+      context: ./app
+      args:
+        SITE: studio
+    ports:
+      - "127.0.0.1:8132:80"

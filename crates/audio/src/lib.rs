@@ -20,6 +20,7 @@ const ASR_RING_CAPACITY_SAMPLES: usize = 16_000 * 2;
 
 #[derive(Clone, Debug)]
 pub struct AudioConfig {
+    pub start_muted: bool,
     pub aec_stream_delay_ms: i32,
     pub input_device_id: Option<String>,
     pub output_device_id: Option<String>,
@@ -29,6 +30,7 @@ pub struct AudioConfig {
 impl Default for AudioConfig {
     fn default() -> Self {
         Self {
+            start_muted:false,
             aec_stream_delay_ms: 40,
             input_device_id: None,
             output_device_id: None,
@@ -101,6 +103,7 @@ impl std::fmt::Display for AudioError {
 impl std::error::Error for AudioError {}
 
 struct SharedState {
+    playback_started: AtomicBool,
     running: AtomicBool,
     muted: AtomicBool,
     speech_active: AtomicBool,
@@ -119,6 +122,7 @@ struct SharedState {
 impl SharedState {
     fn new() -> Self {
         Self {
+            playback_started: AtomicBool::new(false),
             running: AtomicBool::new(true),
             muted: AtomicBool::new(false),
             speech_active: AtomicBool::new(false),
@@ -222,6 +226,7 @@ impl AudioEngine {
             HeapRb::<f32>::new(RING_CAPACITY_SAMPLES).split();
         let (asr_producer, asr_consumer) = HeapRb::<f32>::new(ASR_RING_CAPACITY_SAMPLES).split();
         let shared = Arc::new(SharedState::new());
+        shared.muted.store(config.start_muted,Ordering::Release);
 
         let input_channels = input_config.channels() as usize;
         let input_shared = shared.clone();
@@ -268,6 +273,21 @@ impl AudioEngine {
                         output_shared
                             .cancel_latency_micros
                             .store(latency.max(1), Ordering::Release);
+                    }
+                    if !output_shared.playback_started.load(Ordering::Relaxed)
+                        && playback_consumer.occupied_len() > 0
+                    {
+                        // Only report audible buffers, ignoring leading silence.
+                        let frames = data.len() / output_channels;
+                        if playback_consumer
+                            .iter()
+                            .take(frames)
+                            .any(|s| s.abs() > 0.001)
+                        {
+                            output_shared
+                                .playback_started
+                                .store(true, Ordering::Release);
+                        }
                     }
                     for frame in data.chunks_exact_mut(output_channels) {
                         let sample = playback_consumer.try_pop().unwrap_or(0.0);
@@ -344,6 +364,10 @@ impl AudioEngine {
 
     pub fn queue_playback_partial(&mut self, samples_48khz_mono: &[f32]) -> usize {
         self.playback_producer.push_slice(samples_48khz_mono)
+    }
+
+    pub fn take_playback_started(&self) -> bool {
+        self.shared.playback_started.swap(false, Ordering::AcqRel)
     }
 
     pub fn cancel_playback(&self) {

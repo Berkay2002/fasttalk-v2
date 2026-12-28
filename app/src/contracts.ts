@@ -123,6 +123,7 @@ export type RuntimeProfileOption = {
 };
 
 export type AudioStartRequest = {
+  startMuted?: boolean;
   inputDeviceId: string | null;
   outputDeviceId: string | null;
 };

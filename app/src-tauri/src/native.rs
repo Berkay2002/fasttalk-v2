@@ -270,12 +270,65 @@ impl NativeRuntime {
     }
 
     fn build_llm(&self) -> Result<WorkerSupervisor, SupervisorError> {
+        self.language_worker(
+            &self.models.qwen,
+            None,
+            self.profile.llm.context_size,
+            self.profile.llm.parallel,
+        )
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn desktop_vision(&self, cache: &Path) -> Result<WorkerSupervisor, SupervisorError> {
+        let model = cache.join("Qwen3VL-2B-Instruct-Q4_K_M.gguf");
+        let projector = cache.join("mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf");
+        if !model.is_file() || !projector.is_file() {
+            return Err(SupervisorError::InvalidSpec(
+                "Vision files missing. Run scripts/Prepare-Desktop.ps1.".into(),
+            ));
+        }
+        self.language_worker(&model, Some(&projector), 8192, 1)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn desktop_voice(
+        &mut self,
+        asr: PathBuf,
+        kokoro: PathBuf,
+    ) -> Result<(), SupervisorError> {
+        if self.llm.is_some() {
+            return Err(SupervisorError::InvalidSpec(
+                "Stop the conversation services first.".into(),
+            ));
+        }
+        if self.speech.is_some() && self.kokoro.is_some() {
+            return Ok(());
+        }
+        self.models.asr = asr;
+        self.models.kokoro = kokoro;
+        self.vram_admission =
+            fallback_admission(&self.profile, "Desktop uses local Parakeet and Kokoro");
+        let mut speech = self.build_speech()?;
+        let mut kokoro = self.build_kokoro()?;
+        speech.start()?;
+        kokoro.start()?;
+        self.speech = Some(speech);
+        self.kokoro = Some(kokoro);
+        Ok(())
+    }
+
+    fn language_worker(
+        &self,
+        model: &Path,
+        projector: Option<&Path>,
+        context: u32,
+        slots: u32,
+    ) -> Result<WorkerSupervisor, SupervisorError> {
         let executable = self.root.join("runtime/llm/llama-server.exe");
-        let model = &self.models.qwen;
-        let context_size = self.profile.llm.context_size.to_string();
-        let parallel = self.profile.llm.parallel.to_string();
+        let context_size = context.to_string();
+        let parallel = slots.to_string();
         let port = LLM_PORT.to_string();
-        let arguments = os_arguments([
+        let mut arguments = os_arguments([
             "--model",
             path_text(model)?,
             "--ctx-size",
@@ -295,6 +348,13 @@ impl NativeRuntime {
             "--no-webui",
             "--metrics",
         ]);
+        if let Some(projector) = projector {
+            arguments.extend(os_arguments([
+                "--mmproj",
+                path_text(projector)?,
+                "--no-context-shift",
+            ]));
+        }
         WorkerSupervisor::new(
             WorkerSpec {
                 id: "llm".to_owned(),
@@ -848,6 +908,53 @@ mod tests {
             status = runtime.poll().unwrap();
         }
         panic!("native workers did not become ready: {status:?}");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "Starts real Parakeet and Kokoro workers and uses a recorded speech fixture"]
+    async fn desktop_voice_loop() {
+        let mut runtime = NativeRuntime::for_development_checkout();
+        runtime
+            .desktop_voice(runtime.models.asr.clone(), runtime.models.kokoro.clone())
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(60);
+        loop {
+            let status = runtime.poll().unwrap();
+            let workers = [
+                status.speech.as_ref().unwrap(),
+                status.kokoro.as_ref().unwrap(),
+            ];
+            if workers.iter().all(|w| w.state == WorkerState::Ready) {
+                break;
+            }
+            assert!(
+                Instant::now() < until && workers.iter().all(|w| w.state != WorkerState::Failed),
+                "{status:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        assert!(exercise_asr().await.to_lowercase().contains("country"));
+        let (tx, mut rx) = mpsc::channel(128);
+        let join = tokio::spawn(async move {
+            KokoroClient::new(KOKORO_BASE_URL)
+                .unwrap()
+                .synthesize(
+                    "The selected window is ready.",
+                    CancellationToken::new(),
+                    tx,
+                )
+                .await
+                .unwrap()
+        });
+        let mut n = 0;
+        while let Some(event) = rx.recv().await {
+            if let TtsEvent::Pcm48KhzMono(audio) = event {
+                n += audio.len()
+            }
+        }
+        join.await.unwrap();
+        assert!(n > 12000);
     }
 
     async fn exercise_asr() -> String {

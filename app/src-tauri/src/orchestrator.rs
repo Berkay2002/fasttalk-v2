@@ -41,6 +41,17 @@ pub struct ConversationController {
 }
 
 impl ConversationController {
+    pub fn speak(&self, session: String, text: String, at: u64, piper: bool) -> bool {
+        self.control
+            .send(Control::Speak {
+                session,
+                text,
+                at,
+                piper,
+            })
+            .is_ok()
+    }
+
     pub fn interrupt(&self) -> Result<(), &'static str> {
         self.control
             .send(Control::Interrupt)
@@ -63,6 +74,7 @@ pub fn start(
     audio: SharedAudio,
     tts_backend: PreferredTtsBackend,
     turn_detector: SmartTurnDetector,
+    workflow: Option<String>,
 ) -> ConversationController {
     let cancellation = CancellationToken::new();
     let task_cancellation = cancellation.clone();
@@ -78,6 +90,7 @@ pub fn start(
             control_receiver,
             tts_backend,
             turn_detector,
+            workflow,
         )
         .await;
         finish_audio_session(&audio);
@@ -111,11 +124,13 @@ async fn run(
     mut control: mpsc::UnboundedReceiver<Control>,
     tts_backend: PreferredTtsBackend,
     mut turn_detector: SmartTurnDetector,
+    workflow: Option<String>,
 ) -> Result<(), PipelineError> {
     let asr = RealtimeAsrClient::new(SPEECH_REALTIME_URL)?;
     let (mut asr_sender, mut asr_receiver) = connect_asr(&asr, &cancellation).await?;
     let history = Arc::new(Mutex::new(SessionHistory::new(12)));
     let mut activity = VoiceActivity::default();
+    let mut awaiting_audio = None;
     let mut awaiting_commit = false;
     let mut turn: Option<(CancellationToken, JoinHandle<()>)> = None;
     let mut audio_samples = [0.0_f32; 1_600];
@@ -127,11 +142,34 @@ async fn run(
         tokio::select! {
             _ = cancellation.cancelled() => break,
             command = control.recv() => {
-                let Some(Control::Interrupt) = command else { continue };
-                interrupt_turn(&app, &engine, &audio, &mut turn)?;
+                match command {
+                    None => break,
+                    Some(Control::Interrupt) => {
+                        awaiting_audio = None;
+                        interrupt_turn(&app, &engine, &audio, &mut turn)?;
+                    }
+                    Some(Control::Speak { session, text, at,piper }) => {
+                        if workflow.as_ref() != Some(&session) || activity.speech_seen
+                            || snapshot_state(&engine)? != ConversationState::Listening {
+                            continue;
+                        }
+                        take_playback_started(&audio)?;
+                        awaiting_audio = Some(at);
+                        apply_event(&app, &engine, ConversationEvent::EndOfSpeech { transcript: String::new() })?;
+                        apply_event(&app, &engine, ConversationEvent::AssistantDelta { text: text.clone() })?;
+                        apply_event(&app, &engine, ConversationEvent::ClauseReady { text: text.clone() })?;
+                        turn = Some(spawn_turn(
+                            app.clone(), engine.clone(), audio.clone(), history.clone(), tts_backend, Some((text,piper)),
+                        ));
+                    }
+                }
             }
             _ = interval.tick() => {
                 reap_finished_turn(&mut turn).await;
+                if let Some(at) = awaiting_audio && take_playback_started(&audio)? {
+                    awaiting_audio = None;
+                    let _ = app.emit("workflow-audible", (&workflow, at));
+                }
                 let (sample_count, speech_active, interruption_active) =
                     read_audio(&audio, &mut audio_samples)?;
                 if sample_count > 0 && !awaiting_commit {
@@ -154,6 +192,11 @@ async fn run(
                         continue;
                     }
                     turn_audio.extend_from_slice(&audio_samples[..sample_count]);
+                    // Smart Turn only consumes the last eight seconds. Bound
+                    // memory during long, quiet desktop sessions.
+                    if turn_audio.len() > 16_000 * 10 {
+                        turn_audio.drain(..turn_audio.len() - 16_000 * 8);
+                    }
                 }
 
                 let state = snapshot_state(&engine)?;
@@ -164,6 +207,7 @@ async fn run(
                     Instant::now(),
                 );
                 if decision.interrupt {
+                    awaiting_audio = None;
                     interrupt_turn(&app, &engine, &audio, &mut turn)?;
                 }
                 let smart_turn_complete = decision.endpoint_check
@@ -248,6 +292,11 @@ async fn run(
                         if !transcript.is_empty()
                             && snapshot_state(&engine)? == ConversationState::Listening
                         {
+                            if let Some(session) = &workflow {
+                                apply_event(&app, &engine, ConversationEvent::ClearPartialTranscript)?;
+                                let _ = app.emit("workflow-question", (session, transcript));
+                                continue;
+                            }
                             apply_event(
                                 &app,
                                 &engine,
@@ -263,6 +312,7 @@ async fn run(
                                 audio.clone(),
                                 history.clone(),
                                 tts_backend,
+                                None,
                             ));
                         }
                     }
@@ -354,8 +404,23 @@ fn finish_audio_session(audio: &SharedAudio) {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+fn take_playback_started(audio: &SharedAudio) -> Result<bool, PipelineError> {
+    let guard = audio
+        .lock()
+        .map_err(|_| PipelineError::Protocol("audio lock is poisoned".to_owned()))?;
+    Ok(guard
+        .as_ref()
+        .is_some_and(AudioEngine::take_playback_started))
+}
+
+#[derive(Debug)]
 enum Control {
+    Speak {
+        session: String,
+        text: String,
+        at: u64,
+        piper: bool,
+    },
     Interrupt,
 }
 
@@ -383,6 +448,7 @@ fn spawn_turn(
     audio: SharedAudio,
     history: Arc<Mutex<SessionHistory>>,
     tts_backend: PreferredTtsBackend,
+    grounded: Option<(String, bool)>,
 ) -> (CancellationToken, JoinHandle<()>) {
     let cancellation = CancellationToken::new();
     let task_cancellation = cancellation.clone();
@@ -394,6 +460,7 @@ fn spawn_turn(
             &history,
             task_cancellation,
             tts_backend,
+            grounded,
         )
         .await
             && !matches!(error, PipelineError::Cancelled)
@@ -411,6 +478,20 @@ fn spawn_turn(
     (cancellation, task)
 }
 
+fn workflow_clauses(text: &str) -> impl Iterator<Item = &str> {
+    // Send short opening clauses to Kokoro without waiting for a long sentence.
+    let split = text
+        .char_indices()
+        .find_map(|(i, c)| {
+            let boundary =
+                matches!(c, '.' | '!' | '?') || (i >= 36 && matches!(c, ',' | ';' | ':'));
+            (boundary && text[i + c.len_utf8()..].starts_with(' ')).then_some(i + c.len_utf8())
+        })
+        .unwrap_or(text.len());
+    let (first, rest) = text.split_at(split);
+    [first, rest.trim()].into_iter().filter(|s| !s.is_empty())
+}
+
 async fn run_turn(
     app: &AppHandle,
     engine: &SharedEngine,
@@ -418,7 +499,34 @@ async fn run_turn(
     history: &Arc<Mutex<SessionHistory>>,
     cancellation: CancellationToken,
     tts_backend: PreferredTtsBackend,
+    grounded: Option<(String, bool)>,
 ) -> Result<(), PipelineError> {
+    if let Some((text, mut piper)) = grounded {
+        for clause in workflow_clauses(&text) {
+            if cancellation.is_cancelled() {
+                return Err(PipelineError::Cancelled);
+            }
+            #[cfg(windows)]
+            if piper {
+                let result = tokio::select! {
+                    _=cancellation.cancelled()=>return Err(PipelineError::Cancelled),
+                    result=crate::desktop::addons::piper(clause)=>result
+                };
+                if let Ok(pcm) = result {
+                    if cancellation.is_cancelled() {
+                        return Err(PipelineError::Cancelled);
+                    }
+                    queue_with_backpressure(audio, &pcm, &cancellation).await?;
+                    continue;
+                }
+                piper = false;
+                let _ = app.emit("desktop-fallback", "Piper unavailable. Using Kokoro.");
+            }
+            synthesize_clause(clause, audio, cancellation.clone(), tts_backend).await?;
+        }
+        wait_for_playback_drain(audio, &cancellation).await?;
+        return apply_event(app, engine, ConversationEvent::PlaybackDrained);
+    }
     let messages = chat_messages(history)?;
     let llm = LlmClient::new(LLM_BASE_URL)?;
     let (events, mut receiver) = mpsc::channel(64);
@@ -812,6 +920,21 @@ impl VoiceActivity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workflow_voice_begins_with_the_observation() {
+        let text = "Quantity is blank. Shall I enter 48?";
+        assert_eq!(
+            workflow_clauses(text).collect::<Vec<_>>(),
+            ["Quantity is blank.", "Shall I enter 48?"]
+        );
+        assert_eq!(workflow_clauses("You entered 4.5 kg.").count(), 1);
+        assert_eq!(
+            workflow_clauses("The project is waiting for final approval, then the job runs.")
+                .count(),
+            2
+        );
+    }
 
     #[test]
     fn assistant_prompt_keeps_sensitive_factual_questions_available() {

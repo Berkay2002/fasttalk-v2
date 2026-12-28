@@ -1,0 +1,125 @@
+{
+  "budgetMs": 650,
+  "calibration": "dispatch",
+  "heldOut": "studio",
+  "systems": {
+    "ledger": {
+      "sessions": 1100,
+      "events": 15700,
+      "questions": 3300,
+      "answerAccuracy": 1,
+      "windows": 900,
+      "hits": 900,
+      "spoken": 900,
+      "precision": 1,
+      "recall": 1,
+      "unnecessaryPerSession": 0,
+      "meanOnsetErrorMs": 7.7453,
+      "eventAccuracy": 1,
+      "missedBudget": 0,
+      "p50Ms": 5.9,
+      "p95Ms": 12,
+      "points": {
+        "0.5": {
+          "threshold": 1,
+          "calibrationRecall": 1,
+          "heldOut": {
+            "sessions": 1100,
+            "events": 15700,
+            "questions": 3300,
+            "answerAccuracy": 1,
+            "windows": 900,
+            "hits": 900,
+            "spoken": 900,
+            "precision": 1,
+            "recall": 1,
+            "unnecessaryPerSession": 0,
+            "meanOnsetErrorMs": 7.7453,
+            "eventAccuracy": 1,
+            "missedBudget": 0,
+            "p50Ms": 5.9,
+            "p95Ms": 12
+          }
+        },
+        "0.8": {
+          "threshold": 1,
+          "calibrationRecall": 1,
+          "heldOut": {
+            "sessions": 1100,
+            "events": 15700,
+            "questions": 3300,
+            "answerAccuracy": 1,
+            "windows": 900,
+            "hits": 900,
+            "spoken": 900,
+            "precision": 1,
+            "recall": 1,
+            "unnecessaryPerSession": 0,
+            "meanOnsetErrorMs": 7.7453,
+            "eventAccuracy": 1,
+            "missedBudget": 0,
+            "p50Ms": 5.9,
+            "p95Ms": 12
+          }
+        },
+        "0.95": {
+          "threshold": 1,
+          "calibrationRecall": 1,
+          "heldOut": {
+            "sessions": 1100,
+            "events": 15700,
+            "questions": 3300,
+            "answerAccuracy": 1,
+            "windows": 900,
+            "hits": 900,
+            "spoken": 900,
+            "precision": 1,
+            "recall": 1,
+            "unnecessaryPerSession": 0,
+            "meanOnsetErrorMs": 7.7453,
+            "eventAccuracy": 1,
+            "missedBudget": 0,
+            "p50Ms": 5.9,
+            "p95Ms": 12
+          }
+        }
+      }
+    },
+    "never": {
+      "sessions": 1100,
+      "events": 15700,
+      "questions": 3300,
+      "answerAccuracy": 0,
+      "windows": 900,
+      "hits": 0,
+      "spoken": 0,
+      "precision": null,
+      "recall": 0,
+      "unnecessaryPerSession": 0,
+      "meanOnsetErrorMs": null,
+      "eventAccuracy": 1,
+      "missedBudget": 0,
+      "p50Ms": 5.9,
+      "p95Ms": 12,
+      "points": {}
+    },
+    "always": {
+      "sessions": 1100,
+      "events": 15700,
+      "questions": 3300,
+      "answerAccuracy": 1,
+      "windows": 900,
+      "hits": 900,
+      "spoken": 15700,
+      "precision": 0.0573,
+      "recall": 1,
+      "unnecessaryPerSession": 13.4545,
+      "meanOnsetErrorMs": 7.7453,
+      "eventAccuracy": 1,
+      "missedBudget": 0,
+      "p50Ms": 5.9,
+      "p95Ms": 12,
+      "points": {}
+    }
+  }
+}

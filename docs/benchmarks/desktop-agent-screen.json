@@ -1,0 +1,395 @@
+{
+  "environment": "Windows desktop, isolated agent profiles, local Qwen3VL 2B Q4_K_M",
+  "measurement": "Submit through completed text and source inspection. Connected sessions. Values extracted from reply body only, including repetitions.",
+  "totals": {
+    "image quantity": {
+      "correct": 5,
+      "total": 6
+    },
+    "image color": {
+      "correct": 6,
+      "total": 6
+    },
+    "local appointment": {
+      "correct": 4,
+      "total": 4
+    },
+    "text quantity": {
+      "correct": 6,
+      "total": 6
+    }
+  },
+  "runs": [
+    {
+      "mode": "image",
+      "checks": [
+        {
+          "runtime": "Hermes",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            33,
+            88
+          ],
+          "values": [
+            "33",
+            "88",
+            "33",
+            "88"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 3430
+        },
+        {
+          "runtime": "Hermes",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Green"
+          ],
+          "values": [
+            "green"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1891
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            33,
+            88
+          ],
+          "values": [
+            "88",
+            "33",
+            "88",
+            "88",
+            "88"
+          ],
+          "attributed": true,
+          "pass": false,
+          "replyMs": 3969
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Green"
+          ],
+          "values": [
+            "green"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 872
+        },
+        {
+          "runtime": "Codex",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            33,
+            88
+          ],
+          "values": [
+            "33",
+            "88",
+            "33",
+            "88"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1876
+        },
+        {
+          "runtime": "Codex",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Green"
+          ],
+          "values": [
+            "green"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 857
+        },
+        {
+          "runtime": "Local chat",
+          "kind": "appointment",
+          "route": "local",
+          "expected": [
+            "Thursday"
+          ],
+          "values": [
+            "thursday"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2399
+        }
+      ]
+    },
+    {
+      "mode": "text",
+      "checks": [
+        {
+          "runtime": "Hermes",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            41,
+            79
+          ],
+          "values": [
+            "41",
+            "79"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1892
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            41,
+            79
+          ],
+          "values": [
+            "41",
+            "79"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2409
+        },
+        {
+          "runtime": "Codex",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            41,
+            79
+          ],
+          "values": [
+            "41",
+            "41",
+            "79",
+            "79",
+            "41",
+            "79"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1362
+        },
+        {
+          "runtime": "Local chat",
+          "kind": "appointment",
+          "route": "local",
+          "expected": [
+            "Wednesday"
+          ],
+          "values": [
+            "wednesday"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2404
+        }
+      ]
+    },
+    {
+      "mode": "image",
+      "checks": [
+        {
+          "runtime": "Hermes",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            47,
+            65
+          ],
+          "values": [
+            "47",
+            "65",
+            "47",
+            "65"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 3441
+        },
+        {
+          "runtime": "Hermes",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Blue"
+          ],
+          "values": [
+            "blue"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1886
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            47,
+            65
+          ],
+          "values": [
+            "47",
+            "65"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2396
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Blue"
+          ],
+          "values": [
+            "blue"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 868
+        },
+        {
+          "runtime": "Codex",
+          "kind": "quantity",
+          "route": "image",
+          "expected": [
+            47,
+            65
+          ],
+          "values": [
+            "47",
+            "65",
+            "47",
+            "65"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1882
+        },
+        {
+          "runtime": "Codex",
+          "kind": "color",
+          "route": "image",
+          "expected": [
+            "Blue"
+          ],
+          "values": [
+            "blue"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 857
+        },
+        {
+          "runtime": "Local chat",
+          "kind": "appointment",
+          "route": "local",
+          "expected": [
+            "Friday"
+          ],
+          "values": [
+            "friday"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2386
+        }
+      ]
+    },
+    {
+      "mode": "text",
+      "checks": [
+        {
+          "runtime": "Hermes",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            39,
+            80
+          ],
+          "values": [
+            "39",
+            "80"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1888
+        },
+        {
+          "runtime": "Claude Code",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            39,
+            80
+          ],
+          "values": [
+            "39",
+            "80"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2397
+        },
+        {
+          "runtime": "Codex",
+          "kind": "quantity",
+          "route": "text",
+          "expected": [
+            39,
+            80
+          ],
+          "values": [
+            "39",
+            "39",
+            "80",
+            "80",
+            "39",
+            "80"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 1365
+        },
+        {
+          "runtime": "Local chat",
+          "kind": "appointment",
+          "route": "local",
+          "expected": [
+            "Tuesday"
+          ],
+          "values": [
+            "tuesday"
+          ],
+          "attributed": true,
+          "pass": true,
+          "replyMs": 2401
+        }
+      ]
+    }
+  ]
+}

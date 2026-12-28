@@ -15,6 +15,10 @@ import { AgentWave } from "./components/AgentWave";
 import { modelVerificationView } from "./setupPresentation";
 import { useFastTalk, workerList, workersReady, type StartupActivity } from "./useFastTalk";
 import "./App.css";
+import Workspace from "./jarvis/Workspace";
+import Desktop from "./jarvis/Desktop";
+import { fastTalkApi } from "./bridge";
+import { desktop } from "./jarvis/voice";
 
 const stateCopy: Record<ConversationState, { label: string; detail: string }> = {
   idle: { label: "Ready", detail: "Start a conversation when setup is complete." },
@@ -32,6 +36,30 @@ const workerNames: Record<string, string> = {
 };
 
 function App() {
+  const [setup, setSetup] = useState(
+    import.meta.env.DEV && new URLSearchParams(location.search).has("mock"),
+  );
+  const [live, setLive] = useState(desktop && !setup);
+  if (live) return <Desktop workflows={() => setLive(false)} />;
+  return (
+    <>
+      {desktop && !setup && (
+        <button className="back-desktop" onClick={async () => {
+          await fastTalkApi.conversationStop();
+          await fastTalkApi.audioStop();
+          await fastTalkApi.runtimeStop();
+          setLive(true);
+        }}>← Desktop</button>
+      )}
+      <div hidden={setup}>
+        <Workspace hidden={setup} setup={() => setSetup(true)} />
+      </div>
+      {setup && <Conversation back={() => setSetup(false)} />}
+    </>
+  );
+}
+
+function Conversation({ back }: { back: () => void }) {
   const fastTalk = useFastTalk();
   const {
     snapshot,
@@ -84,6 +112,11 @@ function App() {
           <img className="brand-mark" src={fastTalkMark} alt="" />
           <div>
             <strong>FastTalk</strong>
+            <button className="button button-secondary" disabled={busy !== null || startupBusy}
+              onClick={async () => {
+                if (conversationActive && !(await stopConversation())) return;
+                back();
+              }}>Return to workspace</button>
           </div>
         </div>
         <ReadinessLabel ready={ready} busy={busy ?? (startupBusy ? "Starting local services" : null)} />

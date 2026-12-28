@@ -30,6 +30,12 @@ export const fastTalkApi = {
   runtimeCancelStart: () => invoke<void>("runtime_cancel_start"),
   runtimeStatus: () => invoke<NativeRuntimeStatus>("runtime_status"),
   runtimeStop: () => invoke<NativeRuntimeStatus>("runtime_stop"),
+  workflowStart: (workflow: string) => invoke<EngineSnapshot>("conversation_start", { workflow }),
+  workflowSpeak: (session: string, text: string, at: number, piper=false) => invoke<void>("workflow_speak", { session, text, at,piper }),
+  onQuestion: (fn: (session:string, question:string)=>void) =>
+    listen<[string,string]>("workflow-question", ({payload})=>fn(...payload)),
+  onAudible: (fn: (session:string, at:number)=>void) =>
+    listen<[string,number]>("workflow-audible", ({payload})=>fn(...payload)),
   conversationStart: () => invoke<EngineSnapshot>("conversation_start"),
   conversationInterrupt: () => invoke<void>("conversation_interrupt"),
   conversationStop: () => invoke<EngineSnapshot>("conversation_stop"),

@@ -1,0 +1,223 @@
+{
+  "count": 36,
+  "p50": 2444,
+  "p95": 3042,
+  "timings": [
+    {
+      "workflow": "dispatch",
+      "profile": "missing-reference",
+      "run": 0,
+      "ms": 2137
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "missing-count",
+      "run": 0,
+      "ms": 2058
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "missing-code",
+      "run": 0,
+      "ms": 2083
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "out-of-order",
+      "run": 0,
+      "ms": 1831
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-name",
+      "run": 0,
+      "ms": 2670
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-count",
+      "run": 0,
+      "ms": 2579
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-code",
+      "run": 0,
+      "ms": 2642
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "overwritten",
+      "run": 0,
+      "ms": 2444
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "stalled",
+      "run": 0,
+      "ms": 2738
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-reference",
+      "run": 0,
+      "ms": 2347
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-count",
+      "run": 0,
+      "ms": 1907
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-code",
+      "run": 0,
+      "ms": 2136
+    },
+    {
+      "workflow": "studio",
+      "profile": "out-of-order",
+      "run": 0,
+      "ms": 2054
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-name",
+      "run": 0,
+      "ms": 2563
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-count",
+      "run": 0,
+      "ms": 2564
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-code",
+      "run": 0,
+      "ms": 2742
+    },
+    {
+      "workflow": "studio",
+      "profile": "overwritten",
+      "run": 0,
+      "ms": 2779
+    },
+    {
+      "workflow": "studio",
+      "profile": "stalled",
+      "run": 0,
+      "ms": 3042
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "missing-reference",
+      "run": 1,
+      "ms": 1995
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "missing-count",
+      "run": 1,
+      "ms": 1966
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "missing-code",
+      "run": 1,
+      "ms": 1997
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "out-of-order",
+      "run": 1,
+      "ms": 1849
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-name",
+      "run": 1,
+      "ms": 2545
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-count",
+      "run": 1,
+      "ms": 2464
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "wrong-code",
+      "run": 1,
+      "ms": 2529
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "overwritten",
+      "run": 1,
+      "ms": 2585
+    },
+    {
+      "workflow": "dispatch",
+      "profile": "stalled",
+      "run": 1,
+      "ms": 2603
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-reference",
+      "run": 1,
+      "ms": 2206
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-count",
+      "run": 1,
+      "ms": 1913
+    },
+    {
+      "workflow": "studio",
+      "profile": "missing-code",
+      "run": 1,
+      "ms": 2041
+    },
+    {
+      "workflow": "studio",
+      "profile": "out-of-order",
+      "run": 1,
+      "ms": 1952
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-name",
+      "run": 1,
+      "ms": 2329
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-count",
+      "run": 1,
+      "ms": 2500
+    },
+    {
+      "workflow": "studio",
+      "profile": "wrong-code",
+      "run": 1,
+      "ms": 2531
+    },
+    {
+      "workflow": "studio",
+      "profile": "overwritten",
+      "run": 1,
+      "ms": 2791
+    },
+    {
+      "workflow": "studio",
+      "profile": "stalled",
+      "run": 1,
+      "ms": 3083
+    }
+  ]
+}

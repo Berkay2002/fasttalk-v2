@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod desktop;
 pub mod native;
 mod orchestrator;
 mod smart_turn;
@@ -64,6 +66,8 @@ struct CommandError {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AudioStartRequest {
+    #[serde(default)]
+    start_muted: bool,
     input_device_id: Option<String>,
     output_device_id: Option<String>,
 }
@@ -125,6 +129,7 @@ fn audio_start(
         let vad_model_path = binding_model_path(&state.models, &profile.vad)?;
         *audio = Some(
             AudioEngine::start(AudioConfig {
+                start_muted: request.start_muted,
                 input_device_id: request.input_device_id,
                 output_device_id: request.output_device_id,
                 vad_model_path: Some(vad_model_path),
@@ -184,6 +189,7 @@ fn audio_stop(state: State<'_, AppState>) -> Result<(), CommandError> {
 
 #[tauri::command]
 async fn conversation_start(
+    workflow: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<EngineSnapshot, CommandError> {
@@ -202,7 +208,16 @@ async fn conversation_start(
     let workers = lock(&state.runtime, "runtimeUnavailable")?
         .poll()
         .map_err(runtime_error)?;
-    if !workers_ready(&workers) {
+    let speech_only = workflow.is_some()
+        && workers
+            .speech
+            .as_ref()
+            .is_some_and(|s| s.state == WorkerState::Ready)
+        && workers
+            .kokoro
+            .as_ref()
+            .is_some_and(|s| s.state == WorkerState::Ready);
+    if !speech_only && !workers_ready(&workers) {
         return Err(CommandError {
             code: "workersNotReady",
             message: "native ASR, LLM, and TTS workers are not ready".to_owned(),
@@ -259,8 +274,32 @@ async fn conversation_start(
         state.audio.clone(),
         workers.tts_backend,
         turn_detector,
+        workflow,
     ));
     Ok(snapshot)
+}
+
+#[tauri::command]
+fn workflow_speak(
+    state: State<'_, AppState>,
+    session: String,
+    text: String,
+    at: u64,
+    piper: Option<bool>,
+) -> Result<(), CommandError> {
+    let controller = lock(&state.conversation, "conversationUnavailable")?;
+    if text.trim().is_empty()
+        || text.len() > 600
+        || !controller
+            .as_ref()
+            .is_some_and(|c| c.speak(session, text, at, piper.unwrap_or_default()))
+    {
+        return Err(CommandError {
+            code: "workflowUnavailable",
+            message: "Workflow voice is unavailable.".to_owned(),
+        });
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -562,7 +601,14 @@ fn lock<'a, T>(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            desktop::shell::show(app)
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -584,10 +630,68 @@ pub fn run() {
             } else {
                 (app_data, app.path().resource_dir()?)
             };
+            #[cfg(windows)]
+            desktop::setup(app, legacy_model_root.join(".cache"))?;
             app.manage(AppState::new(legacy_model_root, model_store, runtime_root)?);
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(windows)]
+                if std::env::args().any(|a| a == "--secondary") {
+                    let primary = window.primary_monitor()?;
+                    if let Some(monitor) = window
+                        .available_monitors()?
+                        .into_iter()
+                        .find(|m| Some(m.position()) != primary.as_ref().map(|p| p.position()))
+                    {
+                        desktop::place(&window, &monitor)?;
+                    }
+                }
+                if !cfg!(windows) || !std::env::args().any(|a| a == "--tray") {
+                    window.show()?;
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            desktop::desktop_windows,
+            #[cfg(windows)]
+            desktop::shell::desktop_startup,
+            #[cfg(windows)]
+            desktop::shell::desktop_hide,
+            #[cfg(windows)]
+            desktop::shell::desktop_memory,
+            #[cfg(windows)]
+            desktop::shell::desktop_push,
+            #[cfg(windows)]
+            desktop::actions::desktop_action,
+            #[cfg(windows)]
+            desktop::acp::desktop_agent_discover,
+            #[cfg(windows)]
+            desktop::acp::desktop_agent_open,
+            #[cfg(windows)]
+            desktop::acp::desktop_agent_write,
+            #[cfg(windows)]
+            desktop::acp::desktop_agent_close,
+            #[cfg(windows)]
+            desktop::addons::desktop_probe,
+            #[cfg(windows)]
+            desktop::addons::desktop_recall,
+            #[cfg(windows)]
+            desktop::similarity::desktop_similarity,
+            #[cfg(windows)]
+            desktop::providers::desktop_provider_test,
+            #[cfg(windows)]
+            desktop::desktop_start,
+            #[cfg(windows)]
+            desktop::desktop_stop,
+            #[cfg(windows)]
+            desktop::desktop_ask,
+            #[cfg(windows)]
+            desktop::desktop_focus,
+            #[cfg(windows)]
+            desktop::desktop_voice,
+            #[cfg(windows)]
+            desktop::desktop_compact,
             engine_snapshot,
             engine_dispatch,
             audio_devices,
@@ -598,6 +702,7 @@ pub fn run() {
             audio_stop,
             conversation_start,
             conversation_interrupt,
+            workflow_speak,
             conversation_stop,
             runtime_start,
             runtime_profiles,
