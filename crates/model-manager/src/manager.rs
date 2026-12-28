@@ -165,6 +165,24 @@ impl ModelManager {
         Ok(None)
     }
 
+    /// Every file is there with its expected size. Hashes nothing, so `resolved_root` still decides.
+    #[must_use]
+    pub fn is_present(&self, id: &str) -> bool {
+        self.model(id).is_ok_and(|model| {
+            [
+                self.managed_root(model),
+                self.workspace_root.join(&model.legacy_root),
+            ]
+            .iter()
+            .any(|root| {
+                model.artifacts.iter().all(|artifact| {
+                    std::fs::metadata(root.join(&artifact.path))
+                        .is_ok_and(|file| file.len() == artifact.size_bytes)
+                })
+            })
+        })
+    }
+
     pub async fn install_all(
         &self,
         token: Option<&str>,
@@ -777,7 +795,10 @@ mod tests {
         let manager = manager_with_artifact(&temp, b"fixture");
         let legacy = temp.path().join("legacy/fixture/model.bin");
         std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, b"half").unwrap();
+        assert!(!manager.is_present("fixture"));
         std::fs::write(&legacy, b"fixture").unwrap();
+        assert!(manager.is_present("fixture"));
         let status = manager.statuses().remove(0);
         assert_eq!(status.state, ModelState::Ready);
         assert_eq!(status.source, Some(InstallSource::Legacy));
