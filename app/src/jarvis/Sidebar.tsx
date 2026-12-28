@@ -1,9 +1,8 @@
 import { useState } from "react";
 import {
   Archive,
-  ArrowLeft,
-  ArrowRight,
-  Brain,
+  NotebookText,
+  ChevronLeft,
   ChevronRight,
   Ellipsis,
   FlaskConical,
@@ -12,17 +11,15 @@ import {
   FolderPlus,
   ListFilter,
   LoaderCircle,
-  PanelBottomClose,
   PanelLeft,
   Pencil,
   Pin,
   PinOff,
   Search,
-  Settings2,
+  Settings,
   SquarePen,
   Trash2,
 } from "lucide-react";
-import { os } from "../platform";
 import { Resizer } from "../components/Resizer";
 import {
   askFor,
@@ -33,7 +30,6 @@ import {
 import { setPrefs, usePrefs } from "../prefs";
 import { ago, order, type Chat } from "./chats";
 
-const hideLabel = os === "macos" ? "Hide in menu bar" : "Hide in tray";
 const first = 5; // Chats to show per project before "Show more".
 
 type Props = {
@@ -44,7 +40,7 @@ type Props = {
   state: "" | "working" | "waiting"; // What the open chat's agent is doing.
   loaded: boolean;
   kept: boolean; // Chats survive a restart.
-  keep: () => void;
+  keep: (on: boolean) => void;
   menu: (chat: Chat) => Item[];
   pin: (chat: Chat) => void;
   archive: (chat: Chat) => void;
@@ -58,7 +54,6 @@ type Props = {
   forward?: () => void;
   settings: (section?: string) => void;
   workflows?: () => void;
-  hide: () => void;
   close: () => void;
   tip: (id: string, text: string) => string; // Adds a command's shortcut.
 };
@@ -197,7 +192,7 @@ export function Sidebar(p: Props) {
           disabled={!p.back}
           onClick={p.back}
         >
-          <ArrowLeft />
+          <ChevronLeft />
         </button>
         <button
           className="quiet icon"
@@ -206,11 +201,15 @@ export function Sidebar(p: Props) {
           disabled={!p.forward}
           onClick={p.forward}
         >
-          <ArrowRight />
+          <ChevronRight />
         </button>
       </div>
       <div className="lists foot">
-        <button className="quiet item" onClick={() => p.create()}>
+        <button
+          className="quiet item"
+          aria-current={!p.chats.some((c) => c.id === p.current) || undefined}
+          onClick={() => p.create()}
+        >
           <SquarePen />
           <span>New chat</span>
         </button>
@@ -223,7 +222,7 @@ export function Sidebar(p: Props) {
           disabled={!p.loaded}
           onClick={() => p.settings("memory")}
         >
-          <Brain />
+          <NotebookText />
           <span>Memory</span>
         </button>
         <button
@@ -280,6 +279,12 @@ export function Sidebar(p: Props) {
                     label: "Archived chats",
                     icon: <Archive />,
                     run: () => p.settings("chats"),
+                  },
+                  {
+                    label: "Keep chats after you quit",
+                    on: p.kept,
+                    off: !p.loaded,
+                    run: () => p.keep(!p.kept),
                   },
                 ])
               }
@@ -356,14 +361,6 @@ export function Sidebar(p: Props) {
             })}
       </div>
       <div className="lists foot">
-        {p.loaded && !p.kept && !!chats.length && (
-          <div className="keep">
-            <small>Chats go away when you quit.</small>
-            <button className="quiet" onClick={p.keep}>
-              Keep chats
-            </button>
-          </div>
-        )}
         <div>
           <button
             className="quiet item"
@@ -372,16 +369,8 @@ export function Sidebar(p: Props) {
             disabled={!p.loaded}
             onClick={() => p.settings()}
           >
-            <Settings2 />
+            <Settings />
             <span>Settings</span>
-          </button>
-          <button
-            className="quiet icon"
-            title={hideLabel}
-            aria-label={hideLabel}
-            onClick={p.hide}
-          >
-            <PanelBottomClose />
           </button>
         </div>
       </div>

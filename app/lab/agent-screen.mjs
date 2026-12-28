@@ -1,5 +1,6 @@
 // Real FastTalk window capture and ACP adapters. No target values are put in
 // the prompt, project, agent profile or native session before the first turn.
+import { control, refresh, sessions } from "./controls.mjs";
 import { gradeValues } from "./agent-grading.mjs";
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
@@ -36,7 +37,7 @@ export async function screenSession({
   let sheet;
   const results = [];
   async function share(title, action) {
-    await button("Refresh sources").click();
+    await refresh(page);
     const picker = page.getByLabel("Resume source");
     await picker.selectOption(
       await picker
@@ -127,7 +128,7 @@ export async function screenSession({
       "False",
     );
     await share("Harbor print request", "Share window");
-    await button("Pause capture").click();
+    await control(page, "Pause watching");
     await page.getByLabel("Resume source").waitFor();
     sheet = spawn(
       "powershell.exe",
@@ -175,11 +176,11 @@ export async function screenSession({
       ["Codex", "codex"],
     ]) {
       if (id) {
-        await button("Thread sessions").click();
+        await sessions(page);
         await button("New agent session").click();
         await page.getByLabel("New session agent").selectOption(id);
         await button("Switch session").click();
-        await button("Thread sessions").filter({ hasText: name }).waitFor();
+        await button("Agent controls").filter({ hasText: name }).waitFor();
         await developmentMode(page, button, id);
       }
       const route = await query(
@@ -208,9 +209,9 @@ export async function screenSession({
         .filter({ hasText: "metadata" })
         .allTextContents(),
     );
-    await button("Pause capture").click();
+    await control(page, "Pause watching");
     await page.getByLabel("Resume source").waitFor();
-    await button("Thread sessions").click();
+    await sessions(page);
     await page
       .locator(".thread-panel .session-choice")
       .filter({ has: page.getByText("Local chat", { exact: true }) })

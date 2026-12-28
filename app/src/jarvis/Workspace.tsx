@@ -2,18 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUp,
-  ArrowRight,
   Check,
   Download,
   FileText,
   History,
   LayoutGrid,
   Mic,
-  MicOff,
-  Pause,
   Play,
   RotateCcw,
-  Settings2,
+  Settings,
   SkipForward,
   Square,
   Volume2,
@@ -275,7 +272,7 @@ export default function Workspace({
           aria-label="Voice settings"
           onClick={() => setHelp(true)}
         >
-          <Settings2 />
+          <Settings />
           <span>Voice settings</span>
         </button>
       </header>
@@ -313,7 +310,11 @@ export default function Workspace({
                 className="primary"
                 onClick={() => (active ? setDemo(null) : request("demo"))}
               >
-                {active ? <Pause /> : <Play fill="currentColor" />}
+                {active ? (
+                  <Square fill="currentColor" />
+                ) : (
+                  <Play fill="currentColor" />
+                )}
                 {active ? "Stop demo" : "Run demo"}
               </button>
             </>
@@ -499,7 +500,7 @@ export default function Workspace({
                     disabled={!value.trim() || active}
                     aria-label="Save field"
                   >
-                    <ArrowRight />
+                    <Check />
                   </button>
                   <button
                     type="button"
@@ -574,10 +575,12 @@ export default function Workspace({
                       {selected?.label} → {pending.value}
                     </span>
                     <div>
-                      <button className="primary" onClick={() => decide(true)}>
-                        Confirm fill
+                      <button className="quiet" onClick={() => decide(false)}>
+                        Not now
                       </button>
-                      <button onClick={() => decide(false)}>Dismiss</button>
+                      <button className="primary" onClick={() => decide(true)}>
+                        Fill in
+                      </button>
                     </div>
                   </div>
                 )}
@@ -611,7 +614,7 @@ export default function Workspace({
                     className={"icon " + (voice.listening ? "hot" : "quiet")}
                     onClick={() => void voice.toggleMic()}
                   >
-                    {voice.listening ? <MicOff /> : <Mic />}
+                    <Mic />
                   </button>
                   <input
                     aria-label="Ask Jarvis"

@@ -12,6 +12,7 @@ import { search } from "./search.ts";
 import { TaskSettings } from "./TaskPanel";
 import { Providers } from "./Providers";
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -24,15 +25,16 @@ import {
   ArrowLeft,
   Bot,
   Box,
-  Brain,
   Keyboard,
   Lightbulb,
-  MessagesSquare,
+  MessageCircle,
+  NotebookText,
   Mic,
   Palette,
-  Monitor,
+  Laptop,
   Pencil,
-  Settings2,
+  Search,
+  Settings,
   Trash2,
 } from "lucide-react";
 import {
@@ -105,16 +107,16 @@ export function useNotebook() {
 }
 
 export const sections = [
-  ["general", "General", Settings2],
-  ["appearance", "Appearance", Palette],
-  ["shortcuts", "Shortcuts", Keyboard],
-  ["voice", "Voice", Mic],
-  ["agents", "Agents", Bot],
-  ["models", "Models", Box],
-  ["help", "Suggestions", Lightbulb],
-  ["memory", "Memory", Brain],
-  ["chats", "Chats", MessagesSquare],
-  ["computer", "This computer", Monitor],
+  ["general", "General", Settings, "App"],
+  ["appearance", "Appearance", Palette, "App"],
+  ["shortcuts", "Shortcuts", Keyboard, "App"],
+  ["voice", "Voice", Mic, "App"],
+  ["agents", "Agents", Bot, "Assistant"],
+  ["models", "Models", Box, "Assistant"],
+  ["help", "Suggestions", Lightbulb, "Assistant"],
+  ["memory", "Memory", NotebookText, "Data"],
+  ["chats", "Chats", MessageCircle, "Data"],
+  ["computer", "This computer", Laptop, "Data"],
 ] as const;
 const featureNames: Record<string, string> = {
   capture: "Screen sharing",
@@ -294,29 +296,36 @@ export function Notebook({
             Back to app
           </button>
         </div>
-        <div className="lists">
+        <div className="seek">
+          <Search />
           <input
             type="search"
             aria-label="Search settings"
-            placeholder="Search settings"
+            placeholder="Search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          {sections.map(([id, name, Icon]) => (
-            <button
-              key={id}
-              className="quiet item"
-              aria-current={here === id || undefined}
-              onClick={() => {
-                setFilter("");
-                requestAnimationFrame(() =>
-                  page.current?.querySelector("#" + id)?.scrollIntoView(),
-                );
-              }}
-            >
-              <Icon />
-              <span>{name}</span>
-            </button>
+        </div>
+        <div className="lists">
+          {sections.map(([id, name, Icon, kind], i) => (
+            <Fragment key={id}>
+              {kind !== sections[i - 1]?.[3] && (
+                <h2 className="kind">{kind}</h2>
+              )}
+              <button
+                className="quiet item"
+                aria-current={here === id || undefined}
+                onClick={() => {
+                  setFilter("");
+                  requestAnimationFrame(() =>
+                    page.current?.querySelector("#" + id)?.scrollIntoView(),
+                  );
+                }}
+              >
+                <Icon />
+                <span>{name}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
         <Resizer panel="nav" label="Sidebar width" close={() => {}} />

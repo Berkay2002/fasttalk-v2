@@ -1,3 +1,4 @@
+import { control, refresh, stop } from "./controls.mjs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { writeFile } from "node:fs/promises";
@@ -54,7 +55,7 @@ function worksheet(name, object, label, unit, value) {
 export async function desktopInitiative(page, sample, sourceId) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const rows = [];
-  await button("Stop").click();
+  await stop(page);
   for (const [name, object, label, unit, old, changed] of scenarios) {
     for (const different of [false, true]) {
       const value = different ? changed : old;
@@ -74,7 +75,7 @@ export async function desktopInitiative(page, sample, sourceId) {
       const inferred = (await measuredTask.count()) > 0;
       await delay(2600);
       const before = await messages.count();
-      await button("Pause capture").click();
+      await control(page, "Pause watching");
       const child = worksheet(name, object, label, unit, value);
       try {
         const picker = page.getByLabel("Resume source");
@@ -84,10 +85,10 @@ export async function desktopInitiative(page, sample, sourceId) {
         for (let i = 0; i < 16 && !(await option.count()); i++) {
           assert.equal(child.exitCode, null);
           await delay(300);
-          await button("Refresh sources").click();
+          await refresh(page);
         }
         await picker.selectOption(await option.getAttribute("value"));
-        await button("Resume capture").click();
+        await control(page, "Resume watching");
         await page.locator(".screen img").waitFor();
         const start = performance.now();
         let latency = null;
@@ -119,7 +120,7 @@ export async function desktopInitiative(page, sample, sourceId) {
           utterances,
         });
         console.log("Trial", rows.at(-1));
-        await button("Stop").click();
+        await stop(page);
       } finally {
         if (child.exitCode === null) child.kill();
       }

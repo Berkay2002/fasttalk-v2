@@ -1,6 +1,7 @@
 // Photographs every state of the desktop UI against the mock backend and fails
 // on console errors, sideways scrolling or text that is cut off without a sign.
 // node lab/ui.mjs [chromium|webkit] [dark|light] [windows|macos|linux]
+import { begin, control, sessions, stop } from "./controls.mjs";
 import { createServer } from "vite";
 import * as playwright from "playwright";
 import { mkdir } from "node:fs/promises";
@@ -40,6 +41,10 @@ async function photograph(
     deviceScaleFactor: 2,
     userAgent: "Mozilla/5.0 (" + agents[os] + ") AppleWebKit/537.36",
   });
+  // The one-time message about keeping chats would be on every picture.
+  await context.addInitScript(() => {
+    localStorage["fasttalk.look"] ??= '{"told":true}';
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on("console", (m) => {
@@ -67,6 +72,7 @@ async function photograph(
                 el.scrollWidth > el.clientWidth + 1 &&
                 css.display !== "inline" &&
                 css.textOverflow !== "ellipsis" &&
+                css.maskImage === "none" && // fades out instead
                 !el.matches(
                   "input, textarea, select, option, pre, svg, svg *",
                 ) &&
@@ -122,9 +128,12 @@ scene("watch", {}, async (s) => {
   await s.shot("-thinking");
   await s.page.locator(".turn.Jarvis").waitFor();
   await ask(s.page, "Find tag and publish");
-  await s.button("Confirm").waitFor();
+  await s.page.locator(".offer .primary").waitFor();
   await s.page.locator(".photo i").waitFor();
   await s.shot();
+  await s.page.locator(".live").click();
+  await s.shot("-controls");
+  await s.page.keyboard.press("Escape");
   await s.button("Read text").click();
   await s.shot("-text");
   await s.button("Checklist").click();
@@ -142,7 +151,7 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await page.locator(".offer").waitFor();
   await shot("-permission");
   assert.equal(await page.locator(".offer .primary").count(), 1);
-  await page.locator(".offer button").first().click();
+  await page.locator(".offer .primary").click();
   await button("Agent controls").click();
   await page.getByRole("menuitemradio", { name: "Opus" }).waitFor();
   await shot("-picker");
@@ -150,7 +159,7 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await page.getByLabel("Model", { exact: true }).waitFor();
   await shot("-controls");
   await button("Close agent controls").click();
-  await button("Thread sessions").click();
+  await sessions(page);
   await shot("-sessions");
   await button("Close sessions").click();
   await button("Agent controls").click();
@@ -163,6 +172,9 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   const picker = page.locator(
     "[aria-label='Capture source'], [aria-label='Resume source']",
   );
+  await begin(page);
+  await stop(page);
+  await page.getByLabel("Capture source").waitFor();
   await picker.selectOption("follow");
   await ask(page, "What is on my screen?");
   await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
@@ -172,8 +184,8 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   await page.locator(".turn.Jarvis").waitFor();
   assert.equal(await page.locator(".turn.You").count(), 1);
   assert.equal(await field.inputValue(), "Another thought");
-  await button("Stop").click();
-  await button("Stop").waitFor({ state: "detached" });
+  await stop(page);
+  await page.getByLabel("Capture source").waitFor();
   await page.waitForTimeout(300);
   assert.equal(await picker.inputValue(), "");
   // The microphone alone must not start watching the last window again.
@@ -181,8 +193,8 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   await page.locator(".hearing").waitFor();
   assert.equal(await page.locator(".photo img").count(), 0);
   await button("Stop microphone").click();
-  await button("Stop").click();
-  await button("Stop").waitFor({ state: "detached" });
+  await stop(page);
+  await page.getByLabel("Capture source").waitFor();
   await page.waitForTimeout(300);
   // The chat stays readable after Stop. Start a new one for the next part.
   assert.equal(await page.locator(".turn.You").count(), 1);
@@ -191,8 +203,8 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   await picker.selectOption("follow");
   await ask(page, "What is this?");
   await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
-  await button("Pause capture").click();
-  await button("Resume capture").waitFor();
+  await control(page, "Pause watching");
+  await page.locator(".live", { hasText: "Capture paused" }).waitFor();
   assert.equal(await field.inputValue(), "What is this?");
   assert.equal(await page.locator(".turn.You").count(), 0);
 });
@@ -232,6 +244,7 @@ scene("work", { query: "&agent=claude" }, async ({ page, button, shot }) => {
 });
 scene("chats", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   const rows = page.locator(".chat:not(.project) .item > span");
+  await rows.first().waitFor();
   const count = await rows.count();
   await ask(page, "What is left?");
   await page.locator(".turn.Jarvis").waitFor();
@@ -329,7 +342,7 @@ scene(
 );
 scene("tasks", {}, async (s) => {
   await watch(s);
-  await s.page.getByText("Likely task · ").click();
+  await s.page.locator(".task-link", { hasText: "Likely task" }).click();
   await s.shot();
 });
 scene("setup", {}, async ({ page, button, shot }) => {
@@ -375,11 +388,11 @@ scene("mini", {}, async (s) => {
   await watch(s);
   await ask(s.page, "What is on my screen?");
   await s.page.locator(".turn.Jarvis").waitFor();
-  await s.button("Keep on top").click();
+  await control(s.page, "Small window on top");
   await s.page.setViewportSize({ width: 385, height: 540 });
   await s.shot();
   await s.page.setViewportSize({ width: 206, height: 180 });
-  await s.button("Floating orb").click({ force: true });
+  await control(s.page, "Floating button");
   await s.shot("-orb");
 });
 

@@ -8,6 +8,9 @@ export type Message = {
   at: number;
   source?: string;
   view?: string; // Set when it was said about something on screen.
+  // The agent that gave this answer, or "local". Only set when the answer used
+  // no screen, memory or tool, so it may go back to that agent later.
+  by?: string;
 };
 export type Chat = {
   id: string;
@@ -29,6 +32,14 @@ export function titleOf(text: string) {
     ? line.slice(0, 59).trimEnd() + "…"
     : line || "New chat";
 }
+// A name made from the first question gives nothing away that is not kept.
+export const nameFrom = (question: string) =>
+  sensitive(question) ? "Chat" : titleOf(question);
+const nameOf = (chat: Chat) =>
+  sensitive(chat.title) ||
+  chat.turns.some((t) => sensitive(t.text) && titleOf(t.text) === chat.title)
+    ? "Chat"
+    : chat.title;
 export function change(chats: Chat[], id: string, patch: Partial<Chat>) {
   return chats.map((c) => (c.id === id ? { ...c, ...patch } : c));
 }
@@ -70,18 +81,19 @@ export function storable(chats: Chat[], limit = room): Chat[] {
     const turns = chat.turns
       .filter((t) => !sensitive(t.text))
       .slice(-60)
-      .map(({ id, who, text, at, source, view }) => ({
+      .map(({ id, who, text, at, source, view, by }) => ({
         id,
         who,
         text: text.slice(0, 8000),
         at,
         source: source?.slice(0, 200),
         view: view && "earlier",
+        by,
       }));
     if (!turns.some((t) => t.who === "You")) continue;
     const item = {
       ...chat,
-      title: sensitive(chat.title) ? "Chat" : chat.title,
+      title: nameOf(chat),
       turns,
     };
     const bytes = size.encode(JSON.stringify(item)).length;
@@ -106,11 +118,12 @@ export function asMarkdown(chat: Pick<Chat, "title" | "turns">) {
     "\n"
   );
 }
+// What may be told to an agent again. The rest came from the screen, notes or tools.
 export const exchanges = (turns: Message[]) =>
   turns.flatMap((t, i) => {
     const answer = turns.slice(i + 1).find((n) => n.who !== "Activity");
-    return t.who === "You" && answer?.who === "Jarvis"
-      ? [{ question: t.text, answer: answer.text }]
+    return t.who === "You" && answer?.who === "Jarvis" && answer.by
+      ? [{ question: t.text, answer: answer.text, by: answer.by }]
       : [];
   });
 export function ago(at: number, now = Date.now()) {

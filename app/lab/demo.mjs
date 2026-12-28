@@ -45,7 +45,7 @@ await inBrowser(async (browser, url) => {
         Math.min(i + 1, 14),
       );
     }
-    const confirm = page.getByText("Confirm fill");
+    const confirm = page.getByRole("button", { name: "Fill in" });
     await confirm.waitFor();
     assert.equal(await page.locator(".Jarvis").count(), 3);
     assert.equal(await page.locator(".You").count(), 2);

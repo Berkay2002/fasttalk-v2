@@ -1,3 +1,4 @@
+import { begin, control, refresh, sessions, stop } from "./controls.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, copyFile } from "node:fs/promises";
@@ -45,7 +46,7 @@ await desktopAgent(
         "provider",
       );
       await button("Close settings").click();
-      await button("Talk to Claude Code").click();
+      await begin(page);
       await button("Agent controls").click();
       await page.getByRole("menuitem", { name: "All settings" }).click();
       await page.getByLabel("Session model").selectOption("deep");
@@ -126,7 +127,7 @@ await desktopAgent(
         '<title>Orchard source plan</title><main style="font:38px Segoe UI;padding:45px">Orchard planting plan<p>Apple trees: 14 rows</p><p>City <input aria-label="City"></p></main>',
       );
       const choose = async (title, buttonName) => {
-        await button("Refresh sources").click();
+        await refresh(page);
         const picker = page.getByLabel("Resume source");
         await picker.selectOption(
           await picker
@@ -153,7 +154,7 @@ await desktopAgent(
       await delay(1800);
       assert.equal(await sample.getByLabel("City").inputValue(), "");
       await ask("Fill City with Stockholm");
-      await button("Confirm").click();
+      await page.locator(".offer .primary").click();
       await page
         .locator(".Activity")
         .filter({ hasText: "Filled City" })
@@ -166,7 +167,7 @@ await desktopAgent(
           throw error;
         });
       assert.equal(await sample.getByLabel("City").inputValue(), "Stockholm");
-      await button("Pause capture").click();
+      await control(page, "Pause watching");
       await page.getByLabel("Resume source").waitFor();
       await ask("paused");
       await expectReply("Reply 9 · paused");
@@ -205,7 +206,7 @@ await desktopAgent(
       await expectReply(/Reply 4 · private task.*Task · Codex/s);
       await ask("destination view");
       await expectReply("Reply 10 · destination view");
-      await button("Pause capture").click();
+      await control(page, "Pause watching");
       await ask("background");
       await button("Run in background").click();
       await ask("Show my notes");
@@ -231,13 +232,13 @@ await desktopAgent(
         "Include recent chat with the next question",
       );
       const chooseSession = async (name) => {
-        await button("Thread sessions").click();
+        await sessions(page);
         await pickerDialog
           .locator(".session-choice")
           .filter({ has: page.getByText(name, { exact: true }) })
           .click();
       };
-      await button("Thread sessions").click();
+      await sessions(page);
       await button("New agent session").click();
       await page.getByLabel("New session agent").selectOption("codex");
       await transfer.check();
@@ -256,7 +257,7 @@ await desktopAgent(
       await expectReply(
         /Reply 15 · return switch.*Claude Code.*Thread context/s,
       );
-      await button("Thread sessions").click();
+      await sessions(page);
       await button("New agent session").click();
       await transfer.check();
       await button("Switch session").click();
@@ -269,7 +270,7 @@ await desktopAgent(
       await expectReply(/Reply 3 · resume with no history.*Codex/s);
       await ask("Delegate one more task");
       await expectReply(/Reply 5 · one more task.*Task · Codex/s);
-      await button("Thread sessions").click();
+      await sessions(page);
       await button("New agent session").click();
       await button("Browse saved sessions").click();
       const saved = page.getByLabel("Saved conversation");
@@ -296,38 +297,38 @@ await desktopAgent(
       console.log(
         "One thread · per-session controls, selective handoff, same-agent sessions, returning delta and independent delegation passed",
       );
-      await button("Stop").click();
+      await stop(page);
       await page.getByLabel("Capture source").waitFor();
       await button("Settings and memory").click();
       await page.getByLabel("Conversation agent").selectOption("codex");
       await page.getByLabel("Computer use while sharing").selectOption("agent");
       await page.getByLabel("Screen questions").selectOption("auto");
       await button("Close settings").click();
-      await button("Talk to Codex").click();
+      await begin(page);
       await choose("Orchard destination", "Share window");
       await ask("text only");
       await expectReply("Reply 1 · text only");
       await ask("Open Notepad");
       await expectReply("Reply 2 · Open Notepad");
-      await button("Stop").click();
+      await stop(page);
       await page.getByLabel("Capture source").waitFor();
       await button("Settings and memory").click();
       await page.getByLabel("Conversation agent").selectOption("");
       await page.getByLabel("Task screen access").selectOption("text");
       await page.getByLabel(/Route Windows action requests/).check();
       await button("Close settings").click();
-      await button("Start conversation").click();
+      await begin(page);
       await ask("Remember that the herb garden is on terrace 19");
       await page.getByText("Added a note to Example.").waitFor();
-      await button("Stop").click();
+      await stop(page);
       await page.reload();
-      await button("Start conversation").click();
+      await begin(page);
       await ask("Show my notes");
       await expectReply("terrace 19");
       await choose("Orchard destination", "Share window");
       await ask("Open Notepad");
       await expectReply(/Reply 1 · Open Notepad.*Task · Codex.*screen text/s);
-      await button("Pause capture").click();
+      await control(page, "Pause watching");
       await page.getByLabel("Resume source").waitFor();
       await ask("Delegate paused");
       await expectReply(/Reply 2 · paused.*Task · Codex/s);
@@ -354,7 +355,7 @@ await desktopAgent(
       console.log(
         "Local conversation with independently routed computer actions and paused tasks passed",
       );
-      await button("Stop").click();
+      await stop(page);
       console.log(
         "ACP fixture · real Chrome and WinForms views, actual UIA fill, pause/resume, agent switch, image and OCR fallback passed",
       );

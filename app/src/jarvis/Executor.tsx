@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { SendHorizontal, Square, SlidersHorizontal } from "lucide-react";
+import { Forward, Square, SlidersHorizontal } from "lucide-react";
 import { errorMessage } from "../bridge";
 import { osName } from "../platform";
 import { Group, Row } from "./Settings";
@@ -316,7 +316,7 @@ export function TaskBar({
   inspect: () => void;
   ready: boolean;
 }) {
-  const { request, approval, name } = task;
+  const { request, name } = task;
   if (!name) return null;
   if (!request)
     return (
@@ -327,7 +327,7 @@ export function TaskBar({
           onClick={delegate}
           title="Send the draft as a separate task"
         >
-          <SendHorizontal />
+          <Forward />
           Delegate to {name}
         </button>
         <button
@@ -341,22 +341,19 @@ export function TaskBar({
       </div>
     );
   return (
-    <>
-      <div className="strip" role="status">
-        <span title={request}>
-          <b>{name}</b> · {task.update || request}
-        </span>
-        <button
-          className="quiet icon"
-          onClick={task.cancel}
-          aria-label="Cancel delegated task"
-          title="Cancel delegated task"
-        >
-          <Square />
-        </button>
-      </div>
-      {approval && <Permission approval={approval} name={"Task · " + name} />}
-    </>
+    <div className="strip" role="status">
+      <span title={request}>
+        <b>{name}</b> · {task.update || request}
+      </span>
+      <button
+        className="quiet icon"
+        onClick={task.cancel}
+        aria-label="Cancel delegated task"
+        title="Cancel delegated task"
+      >
+        <Square fill="currentColor" />
+      </button>
+    </div>
   );
 }
 
@@ -367,13 +364,22 @@ export function Permission({
   approval: Approval;
   name: string;
 }) {
+  const [what, ...where] = approval.title.split(" · ");
+  // The main button is last, where every question here has it.
+  const options = [...approval.options].sort(
+    (a, b) => Number(a.kind === "allow_once") - Number(b.kind === "allow_once"),
+  );
   return (
     <div className="offer" role="group" aria-label={name + " permission"}>
       <span>
-        <b>{name}</b> · {approval.title}
+        {name} · {what}
+        {!!where.length && <small>{where.join(" · ")}</small>}
       </span>
       <div>
-        {approval.options.map((o) => (
+        <button className="quiet" onClick={() => approval.choose()}>
+          Cancel request
+        </button>
+        {options.map((o) => (
           <button
             key={o.optionId}
             className={o.kind === "allow_once" ? "primary" : ""}
@@ -382,9 +388,6 @@ export function Permission({
             {o.name}
           </button>
         ))}
-        <button className="quiet" onClick={() => approval.choose()}>
-          Cancel request
-        </button>
       </div>
     </div>
   );

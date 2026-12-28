@@ -1,13 +1,14 @@
-import { isValidElement, memo, useMemo, type ReactNode } from "react";
+import { isValidElement, memo, useMemo, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import gfm from "remark-gfm";
 import {
   Bookmark,
+  ChevronDown,
   Copy,
   GitBranch,
   Paperclip,
   Pencil,
-  RotateCcw,
+  RotateCw,
   TextWrap,
   Volume2,
 } from "lucide-react";
@@ -121,6 +122,25 @@ export const Answer = memo(({ text }: { text: string }) => (
   </Markdown>
 ));
 
+// A long question folds, so the answer stays in sight.
+function Said({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (text.length < 900 && text.split("\n").length < 14) return <p>{text}</p>;
+  return (
+    <>
+      <p className={open ? "" : "folded"}>{text}</p>
+      <button
+        className="quiet unfold"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Show less" : "Show more"}
+        <ChevronDown />
+      </button>
+    </>
+  );
+}
+
 function Edits({ steps, open }: { steps: Step[]; open: () => void }) {
   const list = files(steps);
   if (!list.length) return null;
@@ -178,7 +198,7 @@ export const Message = memo(function Message({
           ]
         : []),
     mine
-      ? { label: "Ask again", icon: <RotateCcw />, run: () => acts.again(t) }
+      ? { label: "Ask again", icon: <RotateCw />, run: () => acts.again(t) }
       : { label: "Remember", icon: <Bookmark />, run: () => acts.remember(t) },
     {
       label: "Branch from here",
@@ -208,9 +228,8 @@ export const Message = memo(function Message({
       {t.steps && !!t.steps.length && (
         <Worked steps={t.steps} ms={t.ms ?? 0} note={report} />
       )}
-      {mine ? <p>{t.text}</p> : <Answer text={t.text} />}
+      {mine ? <Said text={t.text} /> : <Answer text={t.text} />}
       {t.steps && <Edits steps={t.steps} open={acts.changes} />}
-      {source && <small>{source}</small>}
       {t.evidence && (
         <details className="prior-evidence">
           <summary>Screen sources · {t.evidence.length}</summary>
@@ -244,6 +263,7 @@ export const Message = memo(function Message({
             {i.icon}
           </button>
         ))}
+        {source && <small title={source}>{source}</small>}
       </div>
     </div>
   );

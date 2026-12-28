@@ -6,18 +6,20 @@ FastTalk is a standalone, local-first voice assistant for Windows. Pick a window
 
 ## One conversation across your desktop
 
-Start with a question or say “My goal is to deliver a photo portfolio.” Work out a plan together. Share a window when you want feedback on what you see. Pause sharing to continue without new screen evidence. Jarvis keeps the goal and recent conversation through those transitions. Say “Clear my goal” to remove the priority or **Stop** to end the session.
+Start with a question or say “My goal is to deliver a photo portfolio.” Work out a plan together. Share a window when you want feedback on what you see. Pause sharing to continue without new screen evidence. Jarvis keeps the goal and recent conversation through those transitions. Say “Clear my goal” to remove the priority or choose **Stop watching** to end the session.
 
-Click the agent’s name above the conversation to [switch sessions in one thread](docs/agents.md#switch-sessions-in-one-thread). Move between local chat, Claude Code, Codex and Hermes, reopen a saved conversation, or delegate work to a second agent. You choose whether to include recent exchanges. You can keep screen questions local while talking to your usual agent, or send selected screen evidence to that agent. Windows actions built into FastTalk require confirmation. Agent tools follow the agent’s own permissions.
+Every chat stays in the sidebar, sorted by project. Pin, rename, branch, archive or search them. They go away when you quit unless you turn on **Keep chats after you quit**.
+
+Click the agent’s name in the message box to [switch sessions in one thread](docs/agents.md#switch-sessions-in-one-thread). Move between the local model, Claude Code, Codex and Hermes, reopen a saved conversation, or delegate work to a second agent. You choose whether to include recent exchanges. You can keep screen questions local while talking to your usual agent, or send selected screen evidence to that agent. Windows actions built into FastTalk require confirmation. Agent tools follow the agent’s own permissions.
 
 ## Use it on your desktop
 
-[Build and install FastTalk Desktop](docs/desktop.md) on a Windows machine with an NVIDIA GPU. Launch **FastTalk Desktop**, pin one window and choose **Start watching**. **Keep on top** shrinks it to a small window beside your work. The microphone is a separate opt-in. **Stop** or **Ctrl + Alt + Shift + X** ends the session.
+[Build and install FastTalk Desktop](docs/desktop.md) on a Windows machine with an NVIDIA GPU. It also runs on Linux and builds for macOS. [Platforms](docs/platforms.md) lists what works where. Launch **FastTalk Desktop**, pin one window and choose **Start watching**. Click **Watching** at the top to pause, stop or shrink it to a small window beside your work. The microphone is a separate opt-in. **Ctrl + Alt + Shift + X** stops everything from any app.
 
 - Ask “What does this error mean?” for a local vision answer about the selected window.
 - Ask “Where did 8427 come from?” for the earliest retained sighting, with the window title and time.
 - Say “Watch for Approved” for a one-time alert, or enable build, test and deployment failure alerts.
-- Ask “Highlight Settings” to see the match in the preview. Confirm to request focus and a brief outline in the other application.
+- Ask “Highlight Settings” to see the match in the preview. Choose **Show** to bring the window forward with a brief outline around it.
 
 Windows Graphics Capture supplies the images. Windows OCR reads visible text. Qwen3-VL handles free-form questions locally. Parakeet recognizes speech and Kokoro reads answers aloud. FastTalk has no general-purpose mouse, keyboard or shell tool.
 
@@ -35,15 +37,15 @@ Choose **Checklist** while watching a window. Enter the status lines you expect 
 
 ![A release checklist beside the conversation, with sample data](docs/desktop-checklist.png)
 
-**Pause capture** clears the preview and pending desktop action while preserving your conversation and checklist. Choose **Start conversation** to talk without sharing a window. See the [desktop guide](docs/desktop.md#track-a-checklist) for a checklist you can adapt.
+**Pause watching** clears the preview and pending desktop action while preserving your conversation and checklist. To talk without sharing a window, leave the picker on **No window** and write. See the [desktop guide](docs/desktop.md#track-a-checklist) for a checklist you can adapt.
 
 ## Make it yours
 
-The [agent guide and capability matrix](docs/agents.md) cover setup, available tools and what was tested. Hermes uses its own configured provider. In a conversation, open **Agent controls** for the settings and commands the agent exposes. Choose a separate **Task agent** to keep talking while it works. For example, say “Delegate, check the project instructions” to Hermes while chatting with Claude Code. Each agent uses its own settings and permissions.
+The [agent guide and capability matrix](docs/agents.md) cover setup, available tools and what was tested. Hermes uses its own configured provider. In a conversation, click the agent’s name in the message box for its models, effort and settings. Type **/** for its commands. Files it changes show up under **Changes** beside the chat. Choose a separate **Task agent** to keep talking while it works. For example, say “Delegate, check the project instructions” to Hermes while chatting with Claude Code. Each agent uses its own settings and permissions.
 
-**Settings** holds voice controls, saved memory and [provider settings](docs/providers.md). Choose open mic, push to talk or a wake phrase. Keep FastTalk in the system tray or shrink it to a floating orb. Startup, saved chat and window history are opt-in.
+**Settings** holds voice controls, saved memory and [provider settings](docs/providers.md). Choose open mic, push to talk or a wake phrase. Keep FastTalk in the system tray or shrink it to a floating button. Press **Ctrl + K** to find any chat, action, setting or note. Colors, fonts and shortcuts are yours to change. Startup, saved chat and window history are opt-in.
 
-In local chat, say “Remember that release is Friday” to save a project note. Ask “Where did we leave off?” to recover recent saved context. Try “Open Notepad”, “Search files for invoice” or “Fill City with Stockholm”. Built-in actions require confirmation. FastTalk checks empty fields through Windows accessibility and never sends a submit command.
+To the local model, say “Remember that release is Friday” to save a project note. Ask “Where did we leave off?” to recover recent saved context. Try “Open Notepad”, “Search files for invoice” or “Fill City with Stockholm”. Built-in actions require confirmation. FastTalk checks empty fields through Windows accessibility and never sends a submit command.
 
 The built-in models and memory run without an external account. Search by meaning offline, preview Markdown notes and opt into Ollama or LM Studio embeddings, Piper speech or Hindsight recall independently. If you enable proactive help, **Suggest less often** adapts future suggestions for that app and project.
 

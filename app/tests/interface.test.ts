@@ -5,10 +5,14 @@ import { combos, keysOf, showKeys, usable } from "../src/shortcuts.ts";
 import {
   asMarkdown,
   exchanges,
+  nameFrom,
   searchChats,
   storable,
+  titleOf,
   type Chat,
 } from "../src/jarvis/chats.ts";
+import type { Workspace } from "../src/jarvis/capabilities.ts";
+import { Thread } from "../src/jarvis/thread.ts";
 import {
   diff,
   duration,
@@ -79,7 +83,7 @@ const chat = (id: string, at: number, text: string, more = {}): Chat => ({
   turns: [
     { id: "1", who: "You", text, at },
     { id: "2", who: "Activity", text: "Switched", at },
-    { id: "3", who: "Jarvis", text: "Answer " + id, at },
+    { id: "3", who: "Jarvis", text: "Answer " + id, at, by: "claude" },
   ],
   ...more,
 });
@@ -101,14 +105,51 @@ test("saved chats leave out secrets and never outgrow their room", () => {
   );
   assert(!("evidence" in storable([chat("a", 1, "b")])[0].turns[0]));
   assert.deepEqual(exchanges(all[0].turns), [
-    { question: "x".repeat(3000), answer: "Answer old" },
+    { question: "x".repeat(3000), answer: "Answer old", by: "claude" },
   ]);
+  // An answer from the screen or notes has no "by", and stays out of later handoffs.
+  const seen = chat("a", 1, "What is this?");
+  delete seen.turns[2].by;
+  assert.deepEqual(exchanges(storable([seen])[0].turns), []);
+  assert.equal(storable([chat("a", 1, "b")])[0].turns[2].by, "claude");
   assert.equal(
     searchChats([chat("Release", 1, "bump the version")], "version")[0].snippet,
     "bump the version",
   );
   assert.equal(searchChats([chat("Release", 1, "bump")], "nothing").length, 0);
   assert(!asMarkdown(all[0]).includes("Switched"));
+});
+
+test("a chat never takes its name from a secret", () => {
+  const long =
+    "Please help me with this very long request today, " +
+    "my password is hunter2";
+  assert.equal(nameFrom(long), "Chat");
+  assert.equal(nameFrom("Plan the release"), "Plan the release");
+  const cut = chat("a", 1, "Something harmless", { title: titleOf(long) });
+  cut.turns.unshift({ id: "0", who: "You", text: long, at: 0 });
+  assert(!cut.title.includes("password"));
+  assert.equal(storable([cut])[0].title, "Chat");
+});
+test("an agent gets back only what it said itself", () => {
+  const workspace = {
+    project: "General",
+    agent: "claude",
+    cwd: "/a",
+  } as Workspace;
+  const turns = [
+    { question: "Local one", answer: "A", by: "local" },
+    { question: "Mine", answer: "B", by: "claude" },
+    { question: "Theirs", answer: "C", by: "codex" },
+  ];
+  const t = new Thread(workspace);
+  assert.equal(t.restore(turns, "Earlier"), true);
+  assert.deepEqual(t.active.pending, [
+    { from: "Earlier", question: "Mine", answer: "B" },
+  ]);
+  const local = new Thread();
+  assert.equal(local.restore(turns, "Earlier"), false);
+  assert.deepEqual(local.active.pending, []);
 });
 
 test("agent updates fold into steps, a plan and file changes", () => {

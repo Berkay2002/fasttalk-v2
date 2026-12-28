@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
 import { showKeys } from "../shortcuts";
 
 export type Entry = {
@@ -15,25 +14,31 @@ export type Entry = {
 // One field that finds a chat, a project, a setting or anything the app can do.
 export function CommandMenu({
   find,
-  placeholder,
+  tabs,
+  start,
   close,
 }: {
-  find: (query: string) => Entry[];
-  placeholder: string;
+  find: (query: string, tab: string) => Entry[];
+  tabs: string[];
+  start: string;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [pick, setPick] = useState(0);
-  const found = find(query.trim());
+  const [tab, setTab] = useState(start);
+  const input = useRef<HTMLInputElement>(null);
+  const placeholder =
+    tab === tabs[0] ? "Search FastTalk" : "Search " + tab.toLowerCase();
+  const found = find(query.trim(), tab);
   const current = Math.min(pick, found.length - 1);
   useEffect(() => ref.current!.showModal(), []);
   useEffect(() => {
     list.current
       ?.querySelector("[aria-selected=true]")
       ?.scrollIntoView({ block: "nearest" });
-  }, [current, query]);
+  }, [current, query, tab]);
   function run(entry?: Entry) {
     if (!entry || entry.off) return;
     // Close first, so the command can move the focus or open its own dialog.
@@ -49,8 +54,8 @@ export function CommandMenu({
       onClick={(e) => e.target === ref.current && ref.current!.close()}
     >
       <div className="query">
-        <Search />
         <input
+          ref={input}
           autoFocus
           role="combobox"
           aria-expanded
@@ -99,7 +104,23 @@ export function CommandMenu({
             </button>
           </div>
         ))}
-        {!found.length && <p>No matches</p>}
+        {!found.length && <p>{query ? "No matches" : "Nothing here yet"}</p>}
+      </div>
+      <div className="kinds" role="group" aria-label="Show">
+        {tabs.map((name) => (
+          <button
+            key={name}
+            className="quiet"
+            aria-pressed={name === tab}
+            onClick={() => {
+              setTab(name);
+              setPick(0);
+              input.current?.focus();
+            }}
+          >
+            {name}
+          </button>
+        ))}
       </div>
     </dialog>
   );

@@ -65,16 +65,23 @@ export class Thread {
     });
     this.exchanges = this.exchanges.slice(-20);
   }
-  // An earlier chat goes on here. The agent gets it with the next question,
-  // unless it can reopen its own copy.
-  restore(turns: { question: string; answer: string }[], from: string) {
-    for (const { question, answer } of turns) {
+  // An earlier chat goes on here. The agent gets back what it said itself with the
+  // next question, unless it can reopen its own copy. Nothing said to another
+  // agent or to the local chat goes along. True when something was left out.
+  restore(
+    turns: { question: string; answer: string; by: string }[],
+    from: string,
+  ) {
+    const agent = this.active.workspace?.agent;
+    const own = agent ? turns.filter((t) => t.by === agent) : turns;
+    for (const { question, answer } of own) {
+      const before = this.sequence;
       this.record(question, answer);
-      const last = this.exchanges.at(-1);
-      if (last?.question === question.slice(0, 350))
-        Object.assign(last, { slot: 0, from });
+      if (this.sequence > before)
+        Object.assign(this.exchanges.at(-1)!, { slot: 0, from });
     }
-    if (this.active.workspace) this.active.pending = this.missed(this.active);
+    if (agent) this.active.pending = this.missed(this.active);
+    return own.length < turns.length;
   }
   missed(slot?: Slot): Exchange[] {
     const available = this.exchanges.filter(

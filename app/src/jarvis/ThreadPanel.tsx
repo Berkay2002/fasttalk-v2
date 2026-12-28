@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, FolderOpen, Plus, X } from "lucide-react";
+import { Check, Folder, Plus, X } from "lucide-react";
 import {
   agents,
   type AgentId,
@@ -270,7 +270,7 @@ export function ThreadPanel({
                 }
               }}
             >
-              <FolderOpen />
+              <Folder />
               {cwd ? "Change folder" : "Choose folder"}
             </button>
             <small>{cwd}</small>

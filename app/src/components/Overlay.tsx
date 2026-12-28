@@ -2,10 +2,12 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type KeyboardEvent as Keys,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { showKeys } from "../shortcuts";
 import "./overlay.css";
@@ -15,6 +17,7 @@ import "./overlay.css";
 export type Item =
   | "-"
   | { heading: string }
+  | { slider: string; steps: { label: string; run: () => void }[]; at: number }
   | {
       label: string;
       run?: () => void;
@@ -27,7 +30,7 @@ export type Item =
     };
 type At = Element | { x: number; y: number };
 type Menu = { at: At; items: Item[]; end?: boolean };
-type Toast = { id: number; text: string; undo?: () => void };
+type Toast = { id: number; text: string; undo?: () => void; act: string };
 type Ask = {
   title: string;
   body?: string;
@@ -64,9 +67,9 @@ export function contextMenu(e: React.MouseEvent, items: Item[]) {
   else open();
 }
 let count = 0;
-export function toast(text: string, undo?: () => void) {
+export function toast(text: string, undo?: () => void, act = "Undo") {
   const id = ++count;
-  put({ toasts: [...state.toasts.slice(-2), { id, text, undo }] });
+  put({ toasts: [...state.toasts.slice(-2), { id, text, undo, act }] });
   setTimeout(() => dismiss(id), undo ? 7000 : 3500);
 }
 const dismiss = (id: number) =>
@@ -91,9 +94,14 @@ export function Overlay() {
     },
     () => state,
   );
+  useEffect(selects, []);
+  // An open dialog blocks everything outside it, menus included.
+  const inside =
+    s.menu?.at instanceof Element ? s.menu.at.closest("dialog") : null;
   return (
     <>
-      {s.menu && <MenuView menu={s.menu} />}
+      {s.menu &&
+        createPortal(<MenuView menu={s.menu} />, inside ?? document.body)}
       {s.ask && <AskView ask={s.ask} />}
       <Toasts toasts={s.toasts} />
       <Tips />
@@ -101,16 +109,100 @@ export function Overlay() {
   );
 }
 
+// Every select in the app opens our own menu. The system's list looks different
+// on each system, and out of place on all of them.
+function selects() {
+  const of = (e: Event) =>
+    e.target instanceof HTMLSelectElement && !e.target.disabled
+      ? e.target
+      : null;
+  const show = (el: HTMLSelectElement) => {
+    el.focus();
+    openMenu(
+      el,
+      Array.from(el.options, (o) => ({
+        label: o.text,
+        on: o.selected,
+        off: o.disabled,
+        run: () => {
+          if (!o.isConnected || o.selected) return;
+          el.selectedIndex = o.index;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+      })),
+      !!el.closest(".row, .agent-body"),
+    );
+  };
+  const press = (e: Event) => of(e) && e.preventDefault();
+  const click = (e: Event) => {
+    const el = of(e);
+    if (el) show(el);
+  };
+  const key = (e: KeyboardEvent) => {
+    const el = of(e);
+    if (!el || !["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    show(el);
+  };
+  document.addEventListener("mousedown", press);
+  document.addEventListener("click", click);
+  document.addEventListener("keydown", key);
+  return () => {
+    document.removeEventListener("mousedown", press);
+    document.removeEventListener("click", click);
+    document.removeEventListener("keydown", key);
+  };
+}
+
+function Slider({ item }: { item: Extract<Item, { slider: string }> }) {
+  const [at, setAt] = useState(item.at);
+  const last = item.steps.length - 1;
+  return (
+    <div
+      className="slider"
+      style={{ "--at": at / last } as React.CSSProperties}
+      onPointerMove={(e) => e.stopPropagation()}
+    >
+      <span>
+        {item.slider} <em>{item.steps[at].label}</em>
+      </span>
+      <div>
+        {item.steps.map((s) => (
+          <i key={s.label} />
+        ))}
+        <input
+          type="range"
+          aria-label={item.slider}
+          aria-valuetext={item.steps[at].label}
+          min={0}
+          max={last}
+          value={at}
+          onChange={(e) => {
+            const to = Number(e.target.value);
+            setAt(to);
+            item.steps[to].run();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function MenuView({ menu }: { menu: Menu }) {
   const ref = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
+  const select = menu.at instanceof HTMLSelectElement;
+  const wide = menu.at instanceof Element && menu.at.matches(".composer");
   useLayoutEffect(() => {
     const el = ref.current!;
-    if (!el.matches(":popover-open")) el.showPopover();
+    const opens = !el.matches(":popover-open");
+    if (opens) el.showPopover();
     const box =
       menu.at instanceof Element
         ? menu.at.getBoundingClientRect()
         : new DOMRect(menu.at.x, menu.at.y, 0, 0);
+    if (wide) el.style.width = box.width + "px";
+    if (select) el.style.minWidth = box.width + "px";
     const gap = menu.at instanceof Element ? 6 : 2;
     const { offsetWidth: w, offsetHeight: h } = el;
     const below = innerHeight - box.bottom - gap - 8;
@@ -121,12 +213,14 @@ function MenuView({ menu }: { menu: Menu }) {
     el.style.bottom = up ? innerHeight - box.top + gap + "px" : "auto";
     el.style.maxHeight = Math.max(120, up ? box.top - gap - 8 : below) + "px";
     el.style.transformOrigin = up ? "bottom" : "top";
+    if (opens && select)
+      el.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
     if (!el.contains(document.activeElement)) el.focus();
   }, [menu]);
   const rows = () =>
     Array.from(
       ref.current!.querySelectorAll<HTMLElement>(
-        "button:not([aria-disabled=true])",
+        "button:not([aria-disabled=true]), input",
       ),
     );
   function move(e: Keys) {
@@ -156,7 +250,7 @@ function MenuView({ menu }: { menu: Menu }) {
   }
   return (
     <div
-      className="menu"
+      className={"menu" + (wide ? " wide" : "")}
       popover="auto"
       role="menu"
       tabIndex={-1}
@@ -173,6 +267,8 @@ function MenuView({ menu }: { menu: Menu }) {
           <hr key={i} />
         ) : "heading" in item ? (
           <small key={i}>{item.heading}</small>
+        ) : "slider" in item ? (
+          <Slider key={i} item={item} />
         ) : (
           <button
             key={i}
@@ -273,7 +369,7 @@ function Toasts({ toasts }: { toasts: Toast[] }) {
                 dismiss(t.id);
               }}
             >
-              Undo
+              {t.act}
             </button>
           )}
         </div>
@@ -291,6 +387,7 @@ function Tips() {
     let title = "";
     let timer = 0;
     let last = 0;
+    let used: Element | null = null; // Just clicked, so it needs no tip.
     const tip = ref.current!;
     const hide = () => {
       clearTimeout(timer);
@@ -331,7 +428,8 @@ function Tips() {
         if (on && !on.contains(e.target as Node)) hide();
         return;
       }
-      if (el === on) return;
+      if (el === on || el === used) return;
+      used = null;
       hide();
       title = el.getAttribute("title")!;
       if (!title) return;
@@ -342,15 +440,21 @@ function Tips() {
         el.setAttribute("aria-label", title.split("\t")[0]);
       timer = window.setTimeout(show, performance.now() - last < 400 ? 0 : 550);
     };
+    const press = () => {
+      used = on;
+      hide();
+    };
     document.addEventListener("pointerover", over);
+    document.addEventListener("pointerdown", press, { capture: true });
     document.documentElement.addEventListener("pointerleave", hide);
-    for (const type of ["pointerdown", "keydown", "wheel"])
+    for (const type of ["keydown", "wheel"])
       document.addEventListener(type, hide, { capture: true, passive: true });
     return () => {
       hide();
       document.removeEventListener("pointerover", over);
+      document.removeEventListener("pointerdown", press, { capture: true });
       document.documentElement.removeEventListener("pointerleave", hide);
-      for (const type of ["pointerdown", "keydown", "wheel"])
+      for (const type of ["keydown", "wheel"])
         document.removeEventListener(type, hide, { capture: true });
     };
   }, []);

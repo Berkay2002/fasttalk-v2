@@ -1,5 +1,6 @@
 // Exercises the shipping ACP conversation code with real agent runtimes and a local model.
 // The profile, knowledge and project exist only inside this check's temp folder.
+import { begin, sessions, stop } from "./controls.mjs";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -301,7 +302,7 @@ try {
           },
         );
         await page.reload();
-        await button("Talk to Hermes").click();
+        await begin(page);
         await developmentMode(page, button, "hermes");
         if (screens) {
           const { screenSession } = await import("./agent-screen.mjs");
@@ -313,13 +314,13 @@ try {
             folder,
             developmentMode,
           });
-          await button("Stop").click();
+          await stop(page);
           await page.getByLabel("Capture source").waitFor();
           return;
         }
         if (sameThread) {
           await realThread({ page, ask, button, check });
-          await button("Stop").click();
+          await stop(page);
           await page.getByLabel("Capture source").waitFor();
           await button("Settings and memory").click();
           await page.getByLabel("Conversation agent").selectOption("");
@@ -384,7 +385,7 @@ try {
           );
         }
         check();
-        await button("Stop").click();
+        await stop(page);
         await page.getByLabel("Capture source").waitFor();
         if (switching) {
           for (const [id, name] of [
@@ -397,7 +398,7 @@ try {
               .getByLabel("Task agent", { exact: true })
               .selectOption("hermes");
             await button("Close settings").click();
-            await button("Talk to " + name).click();
+            await begin(page);
             await developmentMode(page, button, id);
             await developmentMode(page, button, "hermes", true);
             await ask("Delegate " + checks[1][0]);
@@ -478,7 +479,7 @@ try {
               if (!found) misses.push(name);
             }
             check();
-            await button("Stop").click();
+            await stop(page);
             await page.getByLabel("Capture source").waitFor();
           }
         }
@@ -486,10 +487,10 @@ try {
         await page.getByLabel("Conversation agent").selectOption("");
         await button("Close settings").click();
         if (switching) {
-          await button("Start conversation").click();
+          await begin(page);
           await ask("Show my notes");
           await expectReply("matching memory");
-          await button("Stop").click();
+          await stop(page);
           console.log("Switched to local notebook, no agent memories copied");
         }
         assert.deepEqual(misses, [], "Agent workflow checks failed");
@@ -638,7 +639,7 @@ async function realThread({ page, ask, button, check }) {
     outcomes.push(expected.test(body) && source.includes(provider));
   }
   async function change(name, id) {
-    await button("Thread sessions").click();
+    await sessions(page);
     if (id) {
       await button("New agent session").click();
       await page.getByLabel("New session agent").selectOption(id);
@@ -650,7 +651,7 @@ async function realThread({ page, ask, button, check }) {
     }
     await page.getByLabel("Include recent chat with the next question").check();
     await button("Switch session").click();
-    await button("Thread sessions").filter({ hasText: name }).waitFor();
+    await button("Agent controls").filter({ hasText: name }).waitFor();
     if (id) await developmentMode(page, button, id);
     check();
   }
@@ -721,7 +722,7 @@ async function realThread({ page, ask, button, check }) {
         /Maple Dock/i,
       ],
     ]) {
-      await button("Thread sessions").click();
+      await sessions(page);
       await button("Close " + name + " session").click();
       await button("New agent session").click();
       await page.getByLabel("New session agent").selectOption(id);
@@ -741,7 +742,7 @@ async function realThread({ page, ask, button, check }) {
       }
       await menu.selectOption({ index: 1 });
       await button("Switch session").click();
-      await button("Thread sessions")
+      await button("Agent controls")
         .filter({ hasText: name })
         .or(error)
         .first()

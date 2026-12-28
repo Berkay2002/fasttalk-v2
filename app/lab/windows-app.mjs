@@ -1,3 +1,4 @@
+import { begin, control, refresh, stop } from "./controls.mjs";
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -108,7 +109,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     );
     await page.reload();
     await picker.waitFor();
-    await page.getByRole("button", { name: "Start conversation" }).waitFor();
+    await page.getByLabel("Ask Jarvis").waitFor();
   }
   checkDisplay();
   await page.screenshot({ path: "../.cache/desktop-home.png" });
@@ -183,7 +184,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
   } else if (process.env.FASTTALK_MEASURE === "1") {
     const { desktopMeasurement } = await import("./desktop-measure.mjs");
     await desktopMeasurement(page, sample, ask, child.pid);
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await stop(page);
     checkDisplay();
   } else await exercise();
   async function exercise() {
@@ -225,17 +226,13 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .waitFor();
     console.log("Evidence recall and opt-in failure alert passed");
     await ask("Highlight Approved");
-    await page.getByRole("button", { name: "Confirm", exact: true }).waitFor();
+    await page.locator(".offer .primary").waitFor();
     // An unchanged WGC surface may produce no new frames. Pending proposals
     // must survive a reading pause without being silently dismissed.
     await delay(6000);
-    assert(
-      await page
-        .getByRole("button", { name: "Confirm", exact: true })
-        .isVisible(),
-    );
+    assert(await page.locator(".offer .primary").isVisible());
     await page.screenshot({ path: "../.cache/desktop-live.png" });
-    const confirm = page.getByRole("button", { name: "Confirm", exact: true });
+    const confirm = page.locator(".offer .primary");
     if (process.env.FASTTALK_FOREGROUND_TEST === "1") {
       console.log("Awaiting a foreground confirmation");
       await confirm.waitFor({ state: "hidden", timeout: 120000 });
@@ -251,7 +248,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       assert.equal(await page.locator(".photo i").count(), 1);
     } else assert.match(result, /focused/);
     await ask("Open Calculator");
-    await page.getByRole("button", { name: "Dismiss" }).click();
+    await page.getByRole("button", { name: "Not now" }).click();
     await page.getByText("Dismissed. No action taken.").waitFor();
     // The focus highlight expires after three seconds and changes the captured frame.
     // Request the fill only after the observer sees the stable post-highlight surface.
@@ -447,10 +444,10 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       );
       second.stderr.on("data", (b) => console.log(b.toString()));
       second.on("exit", (code) => console.log("worksheet closed", code));
-      await page.getByLabel("Pause capture").click();
+      await control(page, "Pause watching");
       await page.getByLabel("Resume source").waitFor();
       await delay(3500);
-      await page.getByLabel("Refresh sources").click();
+      await refresh(page);
       const option = page
         .getByLabel("Resume source")
         .locator("option")
@@ -459,7 +456,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       await page
         .getByLabel("Resume source")
         .selectOption(await option.getAttribute("value"));
-      await page.getByLabel("Resume capture").click();
+      await control(page, "Resume watching");
       const offer = page
         .locator(".turn.Jarvis")
         .filter({ hasText: /4 meters.*7 meters.*compare/i });
@@ -480,10 +477,10 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       assert.equal(await offer.count(), 1);
       console.log("Cross-app inference and single proactive comparison passed");
     }
-    await page.getByLabel("Keep on top").click();
-    await page.getByLabel("Floating orb").click();
+    await control(page, "Small window on top");
+    await control(page, "Floating button");
     await page.getByLabel("Expand orb").click();
-    await page.getByLabel("Keep on top").waitFor();
+    await page.locator(".desk:not(.mini)").waitFor();
     console.log("Floating orb passed");
     // Worker startup only. Do not initialize the host microphone or speakers.
     const { ensureSpeech } = await import("./desktop-measure.mjs");
@@ -491,26 +488,26 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     console.log("Installed speech workers ready alongside vision");
     await ask("Open Calculator");
     await confirm.waitFor();
-    await page.getByLabel("Pause capture").click();
+    await control(page, "Pause watching");
     await page.getByText("Capture paused", { exact: true }).waitFor();
     assert.equal(await confirm.count(), 0);
     assert.equal(await page.locator(".screen img").count(), 0);
     await ask("What's left?");
     await page.getByText(/All 3 steps are accounted/).waitFor();
-    await page.getByLabel("Resume capture").click();
+    await control(page, "Resume watching");
     await page.locator(".screen img").waitFor();
     await checklist.filter({ hasText: "3/3" }).waitFor();
     console.log("Pause drops view and proposal, resume preserves checklist");
-    await page.getByLabel("Keep on top").click();
+    await control(page, "Small window on top");
     await page.getByLabel("Expand").waitFor();
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await stop(page);
     await picker.waitFor();
     checkDisplay();
     assert.equal(await page.locator(".screen img").count(), 0);
     assert.equal(await page.locator(".turn").count(), 0);
     console.log("Compact mode and stop passed");
-    await page.getByRole("button", { name: "Start conversation" }).click();
-    await page.getByText("Screen off", { exact: true }).waitFor();
+    await begin(page);
+    await page.getByLabel("Resume source").waitFor();
     await ask("My goal is to plan a lunar greenhouse");
     await ask(
       "Give me one practical first step toward my goal. Mention the goal.",
@@ -530,7 +527,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .locator(".turn.Jarvis")
       .filter({ hasText: /Your goal is to plan a lunar greenhouse/i })
       .waitFor();
-    await page.getByLabel("Pause capture").click();
+    await control(page, "Pause watching");
     await page.getByText("Capture paused", { exact: true }).waitFor();
     await ask("Tell me about one challenge of that project. Include its name.");
     await page
@@ -553,7 +550,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .waitFor();
     assert.equal(await confirm.count(), 0);
     assert.equal(await page.locator(".screen img").count(), 0);
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await stop(page);
     await picker.waitFor();
     checkDisplay();
     console.log("Screen-free recall and disabled actions passed");

@@ -354,6 +354,31 @@ export function description(action: Tool) {
       );
   }
 }
+// The same action as a question to answer before it runs.
+export function askTo(action: Tool, window: string) {
+  switch (action.kind) {
+    case "open":
+      return { title: "Open " + action.app + "?", detail: "", act: "Open" };
+    case "folder":
+      return {
+        title: "Open the " + action.folder + " folder?",
+        detail: "",
+        act: "Open",
+      };
+    case "search":
+      return {
+        title: "Search Documents for “" + action.query + "”?",
+        detail: "Looks at file names only",
+        act: "Search",
+      };
+    case "fill":
+      return {
+        title: "Fill in “" + action.field + "”?",
+        detail: action.value + " · " + window + " may save it right away",
+        act: "Fill in",
+      };
+  }
+}
 export function spokenCommand(mode: Mode, transcript: string) {
   if (mode !== "wake") return transcript;
   return (

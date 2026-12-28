@@ -1,42 +1,50 @@
-/* One rule for colour: everything is neutral, and green only ever means live
-   (FastTalk is hearing you, speaking, or looking at a window). */
+/* Neutral greys and one accent: what you said, what is switched on and what
+   sends. Green only ever means live (FastTalk hears you, speaks, or looks at a
+   window). */
 /* A theme is a background, a text colour and an accent. The rest follows, so
    any of the three can be changed in Settings. */
 :root {
   color-scheme: dark;
   --bg: #181818;
-  --ink: #ededed;
+  --ink: #ffffff;
+  --accent: #3a83f7;
   --k: 1; /* Contrast */
   --main: var(--bg);
-  --shell: color-mix(in srgb, var(--bg) 83%, #000);
+  --shell: var(--bg);
   --card: color-mix(in srgb, var(--bg) 95.2%, #fff);
-  --popover: color-mix(in srgb, var(--bg) 91.8%, #fff);
-  --raised: color-mix(in srgb, var(--bg) 89.6%, #fff);
-  --hover: color-mix(in srgb, var(--ink) calc(5.5% * var(--k)), transparent);
-  --press: color-mix(in srgb, var(--ink) calc(9.7% * var(--k)), transparent);
-  --line: color-mix(in srgb, var(--ink) calc(8.5% * var(--k)), transparent);
+  --popover: color-mix(in srgb, var(--bg) 91%, #fff);
+  --raised: color-mix(in srgb, var(--bg) 87%, #fff);
+  --hover: color-mix(in srgb, var(--ink) calc(6% * var(--k)), transparent);
+  --press: color-mix(in srgb, var(--ink) calc(9% * var(--k)), transparent);
+  --line: color-mix(in srgb, var(--ink) calc(8.4% * var(--k)), transparent);
   --line-strong: color-mix(
     in srgb,
-    var(--ink) calc(15% * var(--k)),
+    var(--ink) calc(15.6% * var(--k)),
     transparent
   );
   --text: var(--ink);
-  --dim: color-mix(in srgb, var(--ink) calc(64% + 12% * var(--k)), var(--bg));
-  --faint: color-mix(in srgb, var(--ink) calc(40% + 17% * var(--k)), var(--bg));
+  --soft: color-mix(in srgb, var(--ink) 84%, var(--bg));
+  --dim: color-mix(in srgb, var(--ink) calc(52% + 12% * var(--k)), var(--bg));
+  --faint: color-mix(in srgb, var(--ink) calc(35% + 15% * var(--k)), var(--bg));
   --solid: #ffffff;
   --on-solid: #0d0d0d;
+  /* The accent as a surface, behind your own words, and as text. */
+  --fill: color-mix(in srgb, var(--accent) 79%, #000);
+  --on-fill: #ffffff;
+  --said: color-mix(in srgb, var(--accent) 47%, #000);
+  --link: color-mix(in srgb, var(--accent) 74%, #fff);
   --live: #40c977;
   --live-fill: #40c9771f;
   --warn: #ffa04b;
   --warn-fill: #ffa04b1a;
   --bad: #ff6764;
   --bad-fill: #ff67641c;
-  --link: #6cb6ff;
   --word: #c792ea; /* Code: keywords, text, numbers */
   --string: #9ece8a;
   --number: #f0a26b;
-  --shadow: 0 0 0 0.5px #ffffff2e, 0 8px 30px #0008;
-  --float: inset 0 0 1px #fff3;
+  --shadow:
+    inset 0 0 0 0.5px #ffffff26, 0 0 0 0.5px #0006, 0 10px 28px -4px #0007;
+  --float: inset 0 0 1px #fff4, 0 4px 14px -4px #0004;
   --code-font: "JetBrains Mono Variable";
   --mono: var(--code-font), "JetBrains Mono Variable", ui-monospace, monospace;
   --ui-font: "Inter Variable";
@@ -55,7 +63,6 @@
   color-scheme: light;
   --bg: #ffffff;
   --ink: #1a1c1f;
-  --shell: color-mix(in srgb, var(--bg) 96.5%, var(--ink));
   --card: color-mix(in srgb, var(--bg) 97.8%, var(--ink));
   --popover: color-mix(in srgb, var(--bg) 40%, #fff);
   --raised: color-mix(in srgb, var(--bg) 40%, #fff);
@@ -63,18 +70,30 @@
   --faint: color-mix(in srgb, var(--ink) calc(47% + 16% * var(--k)), var(--bg));
   --solid: #0d0d0d;
   --on-solid: #ffffff;
+  --said: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  --link: color-mix(in srgb, var(--accent) 82%, #000);
   --live: #00803e;
   --live-fill: #00a24014;
   --warn: #b34a00;
   --warn-fill: #b34a0012;
   --bad: #c5221f;
   --bad-fill: #c5221f12;
-  --link: #0a66c8;
   --word: #8250df;
   --string: #0a6b3d;
   --number: #a5480a;
   --shadow: 0 0 0 0.5px #1a1c1f2e, 0 8px 30px #0000001f;
   --float: 0 0 0 0.5px #1a1c1f33, 0 3px 7.5px #0000000a, 0 0 20px #0000000d;
+}
+/* No accent: everything stays black and white. */
+:root[data-plain] {
+  --accent: var(--ink);
+  --fill: var(--solid);
+  --on-fill: var(--on-solid);
+  --said: var(--press);
+  --link: #6cb6ff;
+}
+:root[data-plain][data-theme="light"] {
+  --link: #0a66c8;
 }
 /* The system's own typeface where it has a good one. */
 :root[data-os="macos"] {
@@ -129,26 +148,27 @@ small {
   scrollbar-color: var(--line-strong) transparent;
 }
 :focus-visible {
-  outline: 2px solid var(--dim);
-  outline-offset: 2px;
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: 1px;
 }
 
-/* Buttons. Plain is the secondary look; .quiet has no surface until hover. */
+/* Buttons are pills. Plain is the secondary look; .quiet has no surface until
+   you point at it. */
 button {
   font: inherit;
   letter-spacing: inherit;
-  font-size: 0.964rem;
-  font-weight: 430;
+  font-size: 0.929rem;
+  line-height: calc(20 / 14);
   color: var(--text);
-  background: var(--hover);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  height: 30px;
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  height: 28px;
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   flex-shrink: 0;
   min-width: 0;
   white-space: nowrap;
@@ -156,20 +176,25 @@ button {
   user-select: none;
   -webkit-user-select: none;
   transition:
-    background 120ms ease,
-    color 120ms ease,
+    background 100ms ease,
+    color 100ms ease,
+    opacity 100ms ease,
     transform 140ms var(--ease-out);
+}
+button small {
+  line-height: inherit;
 }
 button:active:enabled {
   transform: scale(0.975);
 }
 button:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
 }
 button.primary {
   background: var(--solid);
   color: var(--on-solid);
   border-color: transparent;
+  font-weight: 500;
 }
 button.quiet {
   background: none;
@@ -180,7 +205,7 @@ button.danger {
   color: var(--bad);
 }
 button.icon {
-  width: 30px;
+  width: 28px;
   padding: 0;
 }
 @media (hover: hover) {
@@ -188,7 +213,7 @@ button.icon {
     background: var(--press);
   }
   button.primary:hover:enabled {
-    background: color-mix(in srgb, var(--solid) 86%, var(--main));
+    background: color-mix(in srgb, var(--solid) 88%, var(--main));
   }
   button.quiet:hover:enabled {
     background: var(--hover);
@@ -207,8 +232,8 @@ svg.lucide {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: none;
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
   min-width: 0;
   height: 32px;
@@ -225,7 +250,7 @@ textarea {
 }
 :is(input, textarea, select):focus-visible {
   outline: none;
-  border-color: var(--dim);
+  border-color: var(--accent);
 }
 :is(input, textarea, select):disabled {
   opacity: 0.5;
@@ -233,62 +258,29 @@ textarea {
 input[readonly] {
   color: var(--dim);
 }
+/* Overlay.tsx opens these as our own menu, so they look the same everywhere. */
 select {
   appearance: none;
-  padding-right: 30px;
+  field-sizing: content;
+  height: 28px;
+  font-size: 0.929rem;
+  padding: 0 28px 0 12px;
+  border-radius: 99px;
+  white-space: nowrap;
   text-overflow: ellipsis;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888b87' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888b87' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 11px center;
+  background-position: right 10px center;
+  transition: background-color 100ms ease;
+}
+@media (hover: hover) {
+  select:hover:enabled {
+    background-color: var(--hover);
+  }
 }
 option {
   background: var(--popover);
   color: var(--text);
-}
-/* Chromium (Windows) can draw the open list in our own style. WebKit on macOS
-   and Linux keeps the system menu, which belongs there. */
-@supports (appearance: base-select) {
-  select,
-  ::picker(select) {
-    appearance: base-select;
-  }
-  select {
-    display: inline-flex;
-    align-items: center;
-    white-space: nowrap;
-    overflow: clip;
-    overflow-clip-margin: content-box;
-  }
-  select::picker-icon {
-    display: none;
-  }
-  ::picker(select) {
-    margin: 5px 0;
-    padding: 5px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--popover);
-    color: var(--text);
-    box-shadow: var(--shadow);
-    max-width: min(440px, 90vw);
-    max-height: 46vh;
-  }
-  option {
-    font-size: 0.964rem;
-    padding: 6px 10px;
-    border-radius: 9px;
-    gap: 8px;
-    background: none;
-  }
-  option:is(:hover, :focus-visible):enabled {
-    background: var(--press);
-    outline: none;
-  }
-  option::checkmark {
-    order: 1;
-    margin-left: auto;
-    content: "✓";
-  }
 }
 input[type="checkbox"] {
   appearance: none;
@@ -299,27 +291,24 @@ input[type="checkbox"] {
   margin: 0;
   border: 1px solid var(--line-strong);
   border-radius: 5px;
-  background: var(--raised) center / 11px no-repeat;
+  background: none;
   transition: background-color 120ms ease;
 }
 input[type="checkbox"]:checked {
-  background-color: var(--solid);
+  background-color: var(--fill);
   border-color: transparent;
 }
 input[type="checkbox"]:not(.switch):checked::after {
   content: "";
   display: block;
   height: 100%;
-  background: var(--on-solid);
+  background: var(--on-fill);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.2 6.4 2.5 2.5 5.1-5.6'/%3E%3C/svg%3E")
     center / 11px no-repeat;
 }
-input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--dim);
-}
 input[type="checkbox"].switch {
   position: relative;
-  width: 34px;
+  width: 32px;
   height: 20px;
   border-radius: 10px;
   border-color: transparent;
@@ -328,20 +317,22 @@ input[type="checkbox"].switch {
 input[type="checkbox"].switch::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px #0004;
   transition: transform 160ms var(--ease-out);
 }
 input[type="checkbox"].switch:checked {
-  background: var(--solid);
+  background: var(--fill);
 }
 input[type="checkbox"].switch:checked::after {
-  transform: translateX(14px);
+  transform: translateX(12px);
+}
+:root[data-plain] input[type="checkbox"].switch:checked::after {
   background: var(--on-solid);
 }
 
@@ -379,28 +370,50 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
-/* Something FastTalk wants a yes or no to. */
+/* Something FastTalk wants a yes or no to: its own card above the composer. */
 .offer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 9px 9px 9px 16px;
-  max-height: 26vh;
+  gap: 12px 16px;
+  padding: 14px 14px 14px 20px;
+  max-height: 30vh;
   overflow: auto;
   overflow-wrap: anywhere;
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow: var(--float);
 }
 .offer > span {
-  flex: 1 1 240px;
+  flex: 1 1 220px;
+}
+.offer > span > small {
+  display: block;
+  font-size: 1rem;
+  line-height: calc(20 / 14);
 }
 .offer > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
-.offer b,
+.offer button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 1rem;
+}
+.offer button.quiet {
+  padding: 0 12px;
+}
+/* Hollow bars read as two boxes, not as pause. */
+.lucide-pause,
+.lucide-play {
+  fill: currentColor;
+}
 .strip b {
-  font-weight: 550;
+  font-weight: 500;
 }
 /* Words that move while someone is working on it. */
 .shimmer {

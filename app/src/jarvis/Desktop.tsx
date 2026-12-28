@@ -44,6 +44,7 @@ import { Notebook, sections, useNotebook } from "./Notebook";
 import {
   changeProject,
   command,
+  askTo,
   description,
   contextFor,
   type HelpKind,
@@ -68,6 +69,7 @@ import {
   exchanges,
   order,
   searchChats,
+  nameFrom,
   titleOf,
   type Chat,
 } from "./chats";
@@ -90,35 +92,47 @@ import {
 } from "../components/Overlay";
 import { defaults, scheme, setPrefs, usePrefs } from "../prefs";
 import { keysOf, type Command } from "../shortcuts";
+import { os } from "../platform";
 import { useShortcuts } from "../useShortcuts";
 import "./chat.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  AArrowDown,
+  AArrowUp,
+  ALargeSmall,
+  AppWindow,
   Archive,
   ArrowDown,
   ArrowUp,
   Bell,
   Bookmark,
-  Check,
+  Bot,
   ChevronDown,
-  Circle,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleStop,
+  Code,
   Copy,
   CornerDownRight,
-  Ellipsis,
-  Expand,
-  Eye,
   EyeOff,
-  Focus,
+  FileDiff,
+  FlaskConical,
   Folder,
+  Forward,
   GitBranch,
-  MailOpen,
+  History,
+  Image,
+  Keyboard,
+  ListChecks,
   Maximize2,
-  MessageSquare,
-  Minimize2,
+  MessageCircle,
+  MessageCircleMore,
   Mic,
-  MicOff,
+  Minimize2,
   Monitor,
+  NotebookText,
   PanelLeft,
   PanelRight,
   Paperclip,
@@ -129,14 +143,24 @@ import {
   PinOff,
   Play,
   Plus,
-  RefreshCw,
-  ScanLine,
+  ScanText,
+  Search,
+  Settings,
   SlidersHorizontal,
   Square,
+  SquarePen,
+  SquareSlash,
+  SunMoon,
+  Target as TargetIcon,
+  TextAlignStart,
+  TextCursorInput,
+  TextQuote,
+  TextSearch,
   Trash2,
   Volume2,
   VolumeX,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { errorMessage } from "../bridge";
 import { useVoice } from "./voice";
@@ -453,7 +477,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     at: number,
     source?: string,
     evidence?: Reading[],
-    done?: Pick<Turn, "steps" | "ms">,
+    done?: Pick<Turn, "steps" | "ms" | "by">,
   ) {
     append({
       ...done,
@@ -873,7 +897,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         ...old,
         id,
         project: old?.project ?? b.project,
-        title: old?.title ?? titleOf(first.text),
+        title: old?.title ?? nameFrom(first.text),
         created: old?.created ?? first.at,
         at: last.at,
         unread: last.who === "Jarvis" && !document.hasFocus(),
@@ -1018,7 +1042,17 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       setPaused(!!replaces && memoryOnly);
       if (!replaces) {
         thread.current = new Thread(workspace);
-        thread.current.restore(exchanges(history), "Earlier in this chat");
+        const partly = thread.current.restore(
+          exchanges(history),
+          "Earlier in this chat",
+        );
+        if (partly)
+          append({
+            who: "Activity",
+            text:
+              plan.conversation +
+              " doesn’t see what you said to others here before",
+          });
         setHistory((old) => old.map((t) => ({ ...t, owner: 1 })));
       }
       setActive(true);
@@ -1383,8 +1417,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         const answer = await client.ask(turn);
         if (live()) {
           if (owner && turn.handoff) thread.current?.delivered(owner);
-          if (!turn.knowledge && !turn.evidence && !answer.failedTool && !tool)
-            thread.current?.record(q, answer.text);
+          const by =
+            !turn.knowledge && !turn.evidence && !answer.failedTool && !tool
+              ? owner?.workspace?.agent
+              : undefined;
+          if (by) thread.current?.record(q, answer.text);
           const source =
             f && turn.evidence
               ? f.target.app +
@@ -1410,11 +1447,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               evidence,
               steps: answer.steps,
               ms: Date.now() - at,
+              by,
             });
           } else
             reply(message, null, at, attribution, evidence, {
               steps: answer.steps,
               ms: Date.now() - at,
+              by,
             });
         }
       } catch (e) {
@@ -1598,8 +1637,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       append({
         who: "Activity",
         text: label
-          ? "Proposed a highlight for “" + label + "”."
-          : "Proposed switching to " + f.target.app + ".",
+          ? "Found “" + label + "”"
+          : "Ready to switch to " + f.target.app,
       });
       return;
     }
@@ -1688,10 +1727,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       );
       if (id === revision.current && session.current === key) {
         const { text, provider: used } = response;
-        if (!workspace && !f && !readings.length) {
-          if (slot && handoff?.length) thread.current?.delivered(slot);
-          if (!memory.rows.length) thread.current?.record(q, text);
-        }
+        const plain = !workspace && !f && !readings.length;
+        if (plain && slot && handoff?.length) thread.current?.delivered(slot);
+        const by = plain && !memory.rows.length ? "local" : undefined;
+        if (by) thread.current?.record(q, text);
         const sources =
           used === "FastTalk" && memory.rows.length
             ? " · " + memory.rows.length + " memories supplied"
@@ -1708,6 +1747,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             new Date(f?.at ?? at).toLocaleTimeString() +
             sources,
           used === "FastTalk" && readings.length ? readings : undefined,
+          { by },
         );
         if (book.saveChats)
           setBook((b) =>
@@ -1878,6 +1918,21 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     // A project has its own agents and memory, so its sharing starts over too.
     if (session.current && to !== book.project) await end();
     voice.interrupt();
+    // Another agent, or one with other rights, must not start seeing the window
+    // because you opened its chat. Resume watching to let it.
+    const theirs = chat?.workspace;
+    if (
+      session.current &&
+      !screenOff &&
+      theirs &&
+      (theirs.agent !== slot?.workspace?.agent ||
+        theirs.screen !== slot?.workspace?.screen)
+    ) {
+      await start(true);
+      observations.current = new Observations();
+      tasks.current = new ActivityTracker();
+      toast("Paused watching. " + agents[theirs.agent].name + " answers here.");
+    }
     if (session.current) {
       disconnectAgent();
       thread.current?.close();
@@ -1991,6 +2046,20 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     void openChat(copyOf);
     toast("Branched into a new chat");
   }
+  function keepChats(on: boolean) {
+    setBook((b) => ({ ...b, keepChats: on }));
+    toast(
+      on
+        ? "Chats will be kept, encrypted on this computer"
+        : "Chats will go away when you quit",
+    );
+  }
+  // Said once, when there is something to lose.
+  useEffect(() => {
+    if (!loaded || !chatId || book.keepChats || prefs.told) return;
+    setPrefs({ told: true });
+    toast("Chats go away when you quit", () => keepChats(true), "Keep chats");
+  }, [loaded, chatId]);
   const chatMenu = (chat: Chat): Item[] => [
     {
       label: chat.pinned ? "Unpin" : "Pin",
@@ -2006,7 +2075,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     },
     {
       label: chat.unread ? "Mark as read" : "Mark as unread",
-      icon: <MailOpen />,
+      icon: <MessageCircleMore />,
       run: () => setChat(chat.id, { unread: !chat.unread }),
     },
     {
@@ -2055,14 +2124,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       { heading: "Talk to" },
       ...(slots
         ? slots.map((next) => ({
-            label: next.name,
+            label: next.workspace ? next.name : "Local model",
             hint: next.disconnected ? "Disconnected" : next.savedTitle,
             on: next === slot,
             off: next !== slot && (next.disconnected || wait),
             run: () => next !== slot && pickSession(next),
           }))
         : (["", ...Object.keys(agents)] as (AgentId | "")[]).map((id) => ({
-            label: id ? agents[id].name : "Local chat",
+            label: id ? agents[id].name : "Local model",
             hint: id ? undefined : "Stays on this computer",
             on: id === (workspace?.agent ?? ""),
             off: (!loaded && "Memory is still loading") || wait,
@@ -2070,6 +2139,12 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           }))),
       ...(slots
         ? [
+            {
+              label: "Agents in this chat…",
+              icon: <Bot />,
+              off: wait,
+              run: () => setSwitching(true),
+            },
             {
               label: "Add an agent…",
               icon: <Plus />,
@@ -2091,16 +2166,21 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         ? [
             ...options
               .filter((o) => o.choices && o.category !== "mode")
-              .flatMap((o): Item[] => [
-                "-",
-                { heading: o.name },
-                ...o.choices!.map((c) => ({
+              .flatMap((o): Item[] => {
+                const steps = o.choices!.map((c) => ({
                   label: c.name,
                   on: c.id === o.value,
                   off: wait,
                   run: () => configure(o.id, c.id),
-                })),
-              ]),
+                }));
+                const at = steps.findIndex((s) => s.on);
+                return o.category === "thought_level" &&
+                  steps.length > 2 &&
+                  at >= 0 &&
+                  !wait
+                  ? ["-", { slider: o.name, steps, at }]
+                  : ["-", { heading: o.name }, ...steps];
+              }),
             "-" as const,
             ...(!options.length
               ? [{ label: problem || "Loading models…", off: true }]
@@ -2322,6 +2402,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       idle,
     ],
     [
+      "hide",
+      os === "macos" ? "Hide in the menu bar" : "Hide in the tray",
+      "View",
+      [],
+      () => void invoke("desktop_hide").catch((e) => setIssue(errorMessage(e))),
+    ],
+    [
       "theme",
       scheme() === "dark" ? "Switch to light" : "Switch to dark",
       "View",
@@ -2340,6 +2427,16 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         setSettings(false);
         requestAnimationFrame(() => field.current?.focus());
       },
+    ],
+    [
+      "start",
+      "Start conversation",
+      "Conversation",
+      [],
+      () => void start(true),
+      active
+        ? "It has already started"
+        : needsFolder && "Choose a folder first",
     ],
     [
       "attach",
@@ -2413,17 +2510,16 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     return combo ? text + "\t" + combo : text;
   };
   useShortcuts(commands);
-  function findAll(query: string): Entry[] {
+  function findAll(query: string, tab: string): Entry[] {
     const q = query.toLowerCase();
-    const found = searchChats(chats, query).map(({ chat, snippet }) => ({
+    const talks = searchChats(chats, query).map(({ chat, snippet }) => ({
       id: "chat-" + chat.id,
-      group: query ? "Chats" : "Recent chats",
+      group: "Chats",
       label: chat.title,
       hint: snippet || chat.project + (chat.archived ? " · Archived" : ""),
-      icon: chat.archived ? <Archive /> : <MessageSquare />,
+      icon: chat.archived ? <Archive /> : <MessageCircle />,
       run: () => void openChat(chat),
     }));
-    if (menu === "chats") return found.slice(0, 30);
     const act = commands
       .filter((c) => !c.hidden && c.id !== "menu")
       .filter((c) => c.title.toLowerCase().includes(q) && (q || !c.off))
@@ -2432,18 +2528,57 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           Number(b.title.toLowerCase().startsWith(q)) -
           Number(a.title.toLowerCase().startsWith(q)),
       )
-      .map((c) => ({
-        id: c.id,
-        group: "Actions",
-        label: c.title,
-        keys: keyOf(c.id),
-        off: c.off,
-        run: c.run,
+      .map((c) => {
+        const Icon = commandIcons[c.id] ?? ChevronRight;
+        return {
+          id: c.id,
+          group: "Actions",
+          label: c.title,
+          icon: <Icon />,
+          keys: keyOf(c.id),
+          off: c.off,
+          run: c.run,
+        };
+      });
+    const pages = sections
+      .filter(([, name]) => name.toLowerCase().includes(q))
+      .map(([id, name, Icon]) => ({
+        id: "settings-" + id,
+        group: "Settings",
+        label: name,
+        icon: <Icon />,
+        run: () => go(id),
       }));
-    if (!q) return [...found.filter((_, i) => i < 5), ...act];
+    const notes = book.entries
+      .filter(
+        (e) =>
+          e.kind === "note" && !e.until && e.text.toLowerCase().includes(q),
+      )
+      .map((e) => ({
+        id: "note-" + e.id,
+        group: "Notes",
+        label: e.text,
+        hint: e.project,
+        icon: <NotebookText />,
+        run: () => copy(e.text, "Note copied"),
+      }));
+    if (tab === "Chats") return talks.slice(0, 50);
+    if (tab === "Actions") return act;
+    if (tab === "Settings") return pages;
+    if (tab === "Notes") return notes.slice(0, 50);
+    if (!q) {
+      const quick = ["new", "agent", "settings"];
+      return [
+        ...act.filter((a) => quick.includes(a.id)),
+        ...talks.slice(0, 5),
+        ...act
+          .filter((a) => !quick.includes(a.id))
+          .map((a) => ({ ...a, group: "More actions" })),
+      ];
+    }
     return [
       ...act.slice(0, 6),
-      ...found.slice(0, 8),
+      ...talks.slice(0, 8),
       ...book.projects
         .filter((p) => p.toLowerCase().includes(q))
         .map((p) => ({
@@ -2453,35 +2588,15 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           icon: <Folder />,
           run: () => void openChat(undefined, p),
         })),
-      ...sections
-        .filter(([, name]) => name.toLowerCase().includes(q))
-        .map(([id, name, Icon]) => ({
-          id: "settings-" + id,
-          group: "Settings",
-          label: name,
-          icon: <Icon />,
-          run: () => go(id),
-        })),
-      ...book.entries
-        .filter(
-          (e) =>
-            e.kind === "note" && !e.until && e.text.toLowerCase().includes(q),
-        )
-        .slice(0, 5)
-        .map((e) => ({
-          id: "note-" + e.id,
-          group: "Notes",
-          label: e.text,
-          hint: e.project,
-          icon: <Bookmark />,
-          run: () => copy(e.text, "Note copied"),
-        })),
+      ...pages,
+      ...notes.slice(0, 5),
     ];
   }
   const slash: Suggestion[] = [
     ...(agentOptions?.commands ?? []).map((c) => ({
       label: "/" + c.name.replace(/^\//, ""),
       hint: c.description,
+      icon: <SquareSlash />,
       group: plan.conversation,
       insert: "/" + c.name.replace(/^\//, "") + " ",
     })),
@@ -2489,21 +2604,25 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       {
         label: "Goal",
         hint: "Say what you want to get done",
+        icon: <TargetIcon />,
         insert: "My goal is to ",
       },
       {
         label: "Remember",
         hint: "Save a note in this project",
+        icon: <Bookmark />,
         insert: "Remember that ",
       },
       {
         label: "Notes",
         hint: "Show this project’s notes",
+        icon: <NotebookText />,
         insert: "Show my notes",
       },
       {
         label: "Recap",
         hint: "See where you left off",
+        icon: <History />,
         insert: "Where did we leave off?",
       },
       ...(active && !screenOff
@@ -2511,6 +2630,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             {
               label: "Watch for",
               hint: "Tell you when text shows up",
+              icon: <Bell />,
               insert: "Watch for ",
             },
           ]
@@ -2520,6 +2640,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             {
               label: "Delegate",
               hint: "Give a task to " + plan.taskName,
+              icon: <Forward />,
               insert: "Delegate ",
             },
           ]
@@ -2527,11 +2648,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       {
         label: "New chat",
         hint: "Start over in this project",
+        icon: <SquarePen />,
         run: () => void openChat(),
       },
       {
         label: "Model",
         hint: "Choose who answers, and how",
+        icon: <Bot />,
         run: () => commands.find((c) => c.id === "agent")!.run(),
       },
     ].map((s) => ({ group: "FastTalk", ...s })),
@@ -2546,7 +2669,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           .map((e) => ({
             label: e.text,
             group: "Notes",
-            icon: <Bookmark />,
+            icon: <NotebookText />,
             run: () =>
               setAttached((old) => [...old, textFile(titleOf(e.text), e.text)]),
           })),
@@ -2556,7 +2679,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             label: c.title,
             hint: c.project,
             group: "Chats",
-            icon: <MessageSquare />,
+            icon: <MessageCircle />,
             run: () =>
               setAttached((old) => [...old, textFile(c.title, asMarkdown(c))]),
           })),
@@ -2622,13 +2745,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       ? [
           {
             label: "Summarize the window",
-            icon: <ScanLine />,
+            icon: <TextAlignStart />,
             off: !ready && "Waiting for a view",
             run: () => void ask("What is on my screen?"),
           },
           {
             label: "Bring the window forward",
-            icon: <Focus />,
+            icon: <AppWindow />,
             off: !ready && "Waiting for a view",
             run: () => void ask("Focus this window"),
           },
@@ -2636,7 +2759,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       : []),
     {
       label: "Notes and earlier chats",
-      icon: <Bookmark />,
+      icon: <NotebookText />,
       hint: "Or type @",
       off: noFiles || (!mentions.length && "Nothing to add yet"),
       run: () => {
@@ -2646,7 +2769,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     },
     {
       label: "Commands",
-      icon: <CornerDownRight />,
+      icon: <SquareSlash />,
       hint: "Or type /",
       off: !!question && "Clear the message first",
       run: () => {
@@ -2663,6 +2786,24 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         ? "listening"
         : "idle";
   const watching = active && !screenOff;
+  type Tab = [
+    "screen" | "changes" | "tasks" | "checklist",
+    string,
+    LucideIcon,
+    ReactNode?,
+  ];
+  const tabs = [
+    watching && ["screen", "Screen", Monitor],
+    !!canChange && ["changes", "Changes", FileDiff, canChange],
+    active && ["tasks", "Activity", History],
+    active &&
+      loaded && [
+        "checklist",
+        "Checklist",
+        ListChecks,
+        run && run.proofs.filter(Boolean).length + "/" + run.proofs.length,
+      ],
+  ].filter(Boolean) as Tab[];
   const view = changes
     ? "changes"
     : timeline
@@ -2693,14 +2834,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const noVoice = missing("voice");
   const next = run ? nextStep(run) : -1;
   const route = [
-    workspace
-      ? "What you say goes to " +
-        plan.conversation +
-        (plan.screenAgent && (target || watching)
-          ? plan.screen === "auto"
-            ? ", with the window’s image and text."
-            : ", with the window’s text."
-          : ".")
+    workspace && plan.screenAgent && (target || watching)
+      ? plan.conversation +
+        (plan.screen === "auto"
+          ? " gets the window’s image and text."
+          : " gets the window’s text.")
       : "",
     (target || watching) && !plan.screenAgent && plan.vision !== "Local vision"
       ? "Screen questions go to " + plan.vision + "."
@@ -2716,22 +2854,28 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             ? "Reads the front window of the ones you pick, new tabs included."
             : "Reads everything visible in that window, new tabs included.") +
         " "
-      : "") + (route || (target ? "" : "Local chat stays on this computer."));
+      : "") + route;
   const sourceLabel = active ? "Resume source" : "Capture source";
-  const refreshLabel = active ? "Refresh sources" : "Refresh windows";
+  const noWindow = noCapture ? "No screen sharing" : "No window";
+  const shown = targets.find((t) => t.id === target);
+  const targetName = shown
+    ? shown.app + " · " + shown.title
+    : ({ follow: "Follow the front window", group: "Follow selected windows" }[
+        target
+      ] ?? noWindow);
   const sourcePicker = (!active || screenOff) && !compact && (
     <div className="source" title={noCapture || undefined}>
-      <Monitor />
+      <AppWindow />
+      <span aria-hidden>{targetName}</span>
       <select
         aria-label={sourceLabel}
         value={target}
         disabled={busy || !!noCapture}
         onPointerEnter={() => void refresh()}
+        onFocus={() => void refresh()}
         onChange={(e) => setTarget(e.target.value)}
       >
-        <option value="">
-          {noCapture ? "No screen sharing" : "No window"}
-        </option>
+        <option value="">{noWindow}</option>
         <option value="follow">Follow the front window</option>
         {features.some((f) => f.id === "group") && (
           <option value="group">Follow selected windows</option>
@@ -2771,18 +2915,78 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       ))}
     </div>
   );
-  const privacy =
-    active && (!screenOff || paused) ? (
-      <button
-        className="quiet icon"
-        title={paused ? "Resume capture" : "Pause capture"}
-        aria-label={paused ? "Resume capture" : "Pause capture"}
-        disabled={busy || (paused && !readyToWatch)}
-        onClick={() => void start(!paused)}
-      >
-        {paused ? <Play /> : <Pause />}
-      </button>
-    ) : null;
+  // Everything that is running, behind the one thing that shows it runs.
+  const sessionItems = (resize = true): Item[] => [
+    ...(!screenOff || paused
+      ? [
+          {
+            label: paused ? "Resume watching" : "Pause watching",
+            icon: paused ? <Play /> : <Pause />,
+            keys: keyOf("pause"),
+            off:
+              busy || (paused && !readyToWatch && "Choose a window to watch"),
+            run: () => void start(!paused),
+          },
+        ]
+      : []),
+    ...(resize
+      ? [
+          {
+            label: compact ? "Full window" : "Small window on top",
+            icon: compact ? <Maximize2 /> : <PictureInPicture2 />,
+            keys: keyOf("mini"),
+            run: () => void size(!compact),
+          },
+        ]
+      : []),
+    ...(resize && compact
+      ? [
+          {
+            label: "Floating button",
+            icon: <Minimize2 />,
+            run: () => void size(true, true),
+          },
+        ]
+      : []),
+    {
+      label: watching || paused ? "Stop watching" : "End conversation",
+      icon: <CircleStop />,
+      keys: shortcut ? "Ctrl+Alt+Shift+X" : keyOf("stop"),
+      run: () => void end(),
+    },
+  ];
+  const live = (resize = true) => (
+    <button
+      className={"quiet live" + (status === "Watching" ? " on" : "")}
+      title={frame?.target.title}
+      aria-label={status}
+      aria-haspopup="menu"
+      onClick={(e) => openMenu(e.currentTarget, sessionItems(resize))}
+    >
+      <i />
+      <span>
+        {status}
+        {watching && target === "group"
+          ? " · " + selected.length + " windows"
+          : ""}
+      </span>
+    </button>
+  );
+  const asking =
+    proposal &&
+    (proposal.tool
+      ? askTo(proposal.tool, proposal.target.title)
+      : proposal.line
+        ? {
+            title: "Show this line in " + proposal.target.app + "?",
+            detail: frame?.lines[lineIndex]?.text ?? proposal.line,
+            act: "Show",
+          }
+        : {
+            title: "Switch to " + proposal.target.app + "?",
+            detail: proposal.target.title,
+            act: "Switch",
+          });
   const micButton = (
     <button
       type="button"
@@ -2794,7 +2998,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       disabled={busy || voice.busy || !usable || needsFolder || !!noVoice}
       onClick={() => void microphone()}
     >
-      {voice.listening ? <MicOff /> : <Mic />}
+      <Mic />
     </button>
   );
   if (orb && active)
@@ -2834,9 +3038,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     <CommandMenu
       key={menu}
       find={findAll}
-      placeholder={
-        menu === "chats" ? "Search chats" : "Search chats, actions and settings"
-      }
+      tabs={["All", "Chats", "Actions", "Settings", "Notes"]}
+      start={menu === "chats" ? "Chats" : "All"}
       close={() => {
         setMenu(false);
         field.current?.focus();
@@ -2867,13 +3070,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                     {approval ? plan.conversation : task.name} needs an answer
                   </button>
                 ) : (
-                  <span className={"live" + (watching ? " on" : "")}>
-                    {watching ? <Eye /> : <EyeOff />}
-                    <span>{status}</span>
-                  </span>
+                  live(false)
                 )}
-                {privacy}
-                <button onClick={() => void end()}>Stop</button>
               </div>
             )
           }
@@ -2947,10 +3145,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           }
           loaded={loaded}
           kept={book.keepChats}
-          keep={() => {
-            setBook((b) => ({ ...b, keepChats: true }));
-            toast("Chats are kept, encrypted on this computer");
-          }}
+          keep={keepChats}
           menu={chatMenu}
           pin={(c) => setChat(c.id, { pinned: !c.pinned })}
           archive={archive}
@@ -2973,9 +3168,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           forward={stepTo(1)}
           settings={(section) => setSettings(section ?? "general")}
           workflows={active || busy || voice.busy ? undefined : workflows}
-          hide={() =>
-            void invoke("desktop_hide").catch((e) => setIssue(errorMessage(e)))
-          }
           tip={tip}
           close={() => setNav(false)}
         />
@@ -2998,93 +3190,56 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
           {compact && <Orb state={orbState} />}
           {!compact && (
             <div className="crumbs" data-tauri-drag-region>
-              <strong title={thisChat?.title} data-tauri-drag-region>
-                {thisChat?.title ?? "New chat"}
-              </strong>
-              <span data-tauri-drag-region>{book.project}</span>
-              {thisChat && (
+              {(thisChat || active) && (
                 <button
-                  className="quiet icon"
-                  title="Chat menu"
+                  className="quiet"
+                  title={
+                    thisChat && thisChat.title.length > 40
+                      ? thisChat.title
+                      : undefined
+                  }
                   aria-label="Chat menu"
-                  onClick={(e) => openMenu(e.currentTarget, chatMenu(thisChat))}
+                  onClick={(e) =>
+                    openMenu(e.currentTarget, [
+                      ...(active ? sessionItems() : []),
+                      ...(active && thisChat ? ["-" as const] : []),
+                      ...(thisChat ? chatMenu(thisChat) : []),
+                    ])
+                  }
                 >
-                  <Ellipsis />
+                  <span>{thisChat?.title ?? "New chat"}</span>
+                  <ChevronDown />
                 </button>
               )}
+              {!nav && <span data-tauri-drag-region>{book.project}</span>}
             </div>
           )}
           <div className="tools">
-            {active && (
-              <span
-                className={"live" + (status === "Watching" ? " on" : "")}
-                title={frame?.target.title ?? status}
-              >
-                {screenOff ? <EyeOff /> : <Eye />}
-                <span>
-                  {status}
-                  {watching && target === "group"
-                    ? " · " + selected.length + " selected"
-                    : ""}
-                </span>
-              </span>
-            )}
-            {privacy}
-            {active && !compact && !!thread.current && (
-              <button
-                className="quiet"
-                aria-label="Thread sessions"
-                title="Agents in this chat"
-                disabled={busy || thinking || background || !!approval}
-                onClick={() => setSwitching(true)}
-              >
-                <span>{plan.conversation}</span>
-              </button>
-            )}
-            {(active || !!canChange) && !compact && (
+            {(watching || paused || compact) && live()}
+            {compact ? (
               <button
                 className="quiet icon"
-                title={tip(
-                  "side",
-                  showSide ? "Hide side panel" : "Show side panel",
-                )}
-                aria-label="Side panel"
-                aria-pressed={showSide}
-                onClick={toggleSide}
+                title={tip("mini", "Full window")}
+                aria-label="Expand"
+                onClick={() => void size(false)}
               >
-                <PanelRight />
+                <Maximize2 />
               </button>
-            )}
-            {active && compact && (
-              <button
-                className="quiet icon"
-                title="Shrink to a floating button"
-                aria-label="Floating orb"
-                onClick={() => void size(true, true)}
-              >
-                <Circle />
-              </button>
-            )}
-            {active && (
-              <button
-                className="quiet icon"
-                title={tip(
-                  "mini",
-                  compact ? "Full window" : "Small window on top",
-                )}
-                aria-label={compact ? "Expand" : "Keep on top"}
-                onClick={() => void size(!compact)}
-              >
-                {compact ? <Maximize2 /> : <PictureInPicture2 />}
-              </button>
-            )}
-            {active && (
-              <button
-                title={tip("stop", "Stop everything")}
-                onClick={() => void end()}
-              >
-                Stop
-              </button>
+            ) : (
+              (active || !!canChange) && (
+                <button
+                  className="quiet icon"
+                  title={tip(
+                    "side",
+                    showSide ? "Hide side panel" : "Show side panel",
+                  )}
+                  aria-label="Side panel"
+                  aria-pressed={showSide}
+                  onClick={toggleSide}
+                >
+                  <PanelRight />
+                </button>
+              )
             )}
           </div>
         </header>
@@ -3142,11 +3297,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   <div className="suggestions">
                     {(external || (!active && workspace)
                       ? ["Summarize this project", "What should I do next?"]
-                      : [
-                          "Where did we leave off?",
-                          "Show my notes",
-                          "My goal is to finish the release notes",
-                        ]
+                      : ["Where did we leave off?", "Show my notes"]
                     ).map((text) => (
                       <button
                         key={text}
@@ -3234,12 +3385,80 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 field.current?.focus();
               }}
             >
-              <CornerDownRight />
+              <TextQuote />
               Add to chat
             </button>
           )}
         </div>
         <div className="dock">
+          <div className="cards">
+            {approval && (
+              <Permission approval={approval} name={plan.conversation} />
+            )}
+            {task.approval && (
+              <Permission
+                approval={task.approval}
+                name={"Task · " + task.name}
+              />
+            )}
+            {run && run.pending !== undefined && !proposal && (
+              <div className="offer" role="group" aria-label="Question">
+                <span>
+                  Is this step done?
+                  <small>
+                    {run.list.steps[run.pending].label} · I can’t see any sign
+                    of it
+                  </small>
+                </span>
+                <div>
+                  <button
+                    className="quiet"
+                    onClick={() => updateRun(acknowledge(run))}
+                  >
+                    Not yet
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() => mark(run.pending!)}
+                  >
+                    Mark done
+                  </button>
+                </div>
+              </div>
+            )}
+            {asking && proposal && (
+              <div className="offer" role="group" aria-label="Question">
+                <span>
+                  {asking.title}
+                  {asking.detail && <small>{asking.detail}</small>}
+                </span>
+                <div>
+                  <button
+                    className="quiet"
+                    onClick={() => {
+                      setProposal(null);
+                      append({
+                        who: "Activity",
+                        text: "Dismissed. No action taken.",
+                      });
+                    }}
+                  >
+                    Not now
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={!!proposal.line && lineIndex < 0}
+                    onClick={() => void confirm()}
+                  >
+                    {asking.act}
+                  </button>
+                </div>
+              </div>
+            )}
+            {(issue || voice.error || problem) && (
+              <p role="alert">{issue || voice.error || problem}</p>
+            )}
+          </div>
           <div className="tray">
             {!compact &&
               (thinking || background) &&
@@ -3348,9 +3567,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 </button>
               </div>
             )}
-            {approval && (
-              <Permission approval={approval} name={plan.conversation} />
-            )}
             {active && (
               <TaskBar
                 task={task}
@@ -3360,63 +3576,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 }
                 ready={!busy && !!question.trim()}
               />
-            )}
-            {run && run.pending !== undefined && !proposal && (
-              <div className="offer">
-                <span>
-                  Missing confirmation · {run.list.steps[run.pending].label}
-                </span>
-                <div>
-                  <button
-                    className="primary"
-                    onClick={() => mark(run.pending!)}
-                  >
-                    Mark done
-                  </button>
-                  <button onClick={() => updateRun(acknowledge(run))}>
-                    Leave open
-                  </button>
-                </div>
-              </div>
-            )}
-            {proposal && (
-              <div className="offer">
-                <span>
-                  {proposal.tool
-                    ? description(proposal.tool) +
-                      (proposal.tool.kind === "fill"
-                        ? " in " + proposal.target.title + " (may auto-save)"
-                        : "")
-                    : proposal.line
-                      ? "Focus and highlight “" + proposal.line + "”"
-                      : "Focus " + proposal.target.app}
-                  ?
-                </span>
-                <div>
-                  <button
-                    className="primary"
-                    disabled={!!proposal.line && lineIndex < 0}
-                    onClick={() => void confirm()}
-                  >
-                    <Check />
-                    Confirm
-                  </button>
-                  <button
-                    onClick={() => {
-                      setProposal(null);
-                      append({
-                        who: "Activity",
-                        text: "Dismissed. No action taken.",
-                      });
-                    }}
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              </div>
-            )}
-            {(issue || voice.error || problem) && (
-              <p role="alert">{issue || voice.error || problem}</p>
             )}
             {run && run.pending === undefined && view !== "checklist" && (
               <div className="strip">
@@ -3440,6 +3599,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 {!active && (
                   <div className="source">
                     <Folder />
+                    <span aria-hidden>{book.project}</span>
                     <select
                       aria-label="Current project"
                       value={book.project}
@@ -3455,16 +3615,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   </div>
                 )}
                 <i />
-                <button
-                  type="button"
-                  className="quiet icon"
-                  title={refreshLabel}
-                  aria-label={refreshLabel}
-                  disabled={busy || !!noCapture}
-                  onClick={() => void refresh()}
-                >
-                  <RefreshCw />
-                </button>
                 {active && screenOff && target && !compact && (
                   <button
                     type="button"
@@ -3517,7 +3667,12 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                       className="quiet icon"
                       title="Add files and more"
                       aria-label="Add files and more"
-                      onClick={(e) => openMenu(e.currentTarget, addItems())}
+                      onClick={(e) =>
+                        openMenu(e.currentTarget.closest(".composer")!, [
+                          { heading: "Add" },
+                          ...addItems(),
+                        ])
+                      }
                     >
                       <Plus />
                     </button>
@@ -3543,7 +3698,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                           {rights.choices.find((c) => c.id === rights.value)
                             ?.name ?? rights.name}
                         </span>
-                        <ChevronDown />
                       </button>
                     )}
                   </>
@@ -3564,10 +3718,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 onClick={(e) => pickAgent(e.currentTarget)}
               >
                 <span>
-                  {plan.conversation}
+                  {(active ? external : workspace)
+                    ? plan.conversation
+                    : "Local model"}
                   {external && modelName && <small>{modelName}</small>}
                 </span>
-                <ChevronDown />
               </button>
             )}
             {voice.listening && (
@@ -3592,7 +3747,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               >
                 <Square fill="currentColor" />
               </button>
-            ) : active || question.trim() || attached.length ? (
+            ) : (active || !target || question.trim() || attached.length) &&
+              !needsFolder ? (
               <button
                 className="primary send"
                 aria-label="Send"
@@ -3606,7 +3762,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 }
                 disabled={
                   busy ||
-                  needsFolder ||
                   !!queued ||
                   (!question.trim() && !attached.length) ||
                   (!active && !target && !loaded)
@@ -3626,28 +3781,15 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               <button
                 type="button"
                 className="primary"
-                disabled={busy || (target ? !readyToWatch : !loaded)}
-                onClick={() => void start(!target)}
+                disabled={busy || !readyToWatch}
+                onClick={() => void start()}
               >
-                {busy
-                  ? "Starting…"
-                  : target
-                    ? "Start watching"
-                    : workspace
-                      ? "Talk to " + plan.conversation
-                      : "Start conversation"}
+                {busy ? "Starting…" : "Start watching"}
               </button>
             )}
           </Composer>
-          {(!compact || (watching && route)) && (
-            <div className="foot">
-              <small>{notice}</small>
-              {active && shortcut && !compact && (
-                <small>
-                  <kbd>{keys("Ctrl + Alt + Shift + X")}</kbd> stops everything
-                </small>
-              )}
-            </div>
+          {notice && (!compact || (watching && route)) && (
+            <small className="foot">{notice}</small>
           )}
         </div>
       </section>
@@ -3665,50 +3807,23 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             <Resizer panel="side" label="Side panel width" close={hideSide} />
           )}
           <header className="bar tabs" data-tauri-drag-region>
-            {watching && (
+            {tabs.map(([id, name, Icon, badge]) => (
               <button
-                className="quiet"
-                aria-pressed={view === "screen"}
-                onClick={() => show("screen")}
+                key={id}
+                className={
+                  "quiet" +
+                  (id === "checklist" && run && gap(run) >= 0 ? " needs" : "")
+                }
+                title={view === id ? undefined : name}
+                aria-label={name}
+                aria-pressed={view === id}
+                onClick={() => show(id)}
               >
-                Screen
+                <Icon />
+                {view === id && name}
+                {badge && <small>{badge}</small>}
               </button>
-            )}
-            {!!canChange && (
-              <button
-                className="quiet"
-                aria-label="Changes"
-                aria-pressed={view === "changes"}
-                onClick={() => show("changes")}
-              >
-                Changes
-                <small>{canChange}</small>
-              </button>
-            )}
-            {active && (
-              <button
-                className="quiet"
-                aria-pressed={view === "tasks"}
-                onClick={() => show("tasks")}
-              >
-                Tasks
-              </button>
-            )}
-            {active && loaded && (
-              <button
-                className={"quiet" + (run && gap(run) >= 0 ? " needs" : "")}
-                aria-label="Checklist"
-                aria-pressed={view === "checklist"}
-                onClick={() => show("checklist")}
-              >
-                Checklist
-                {run && (
-                  <small>
-                    {run.proofs.filter(Boolean).length}/{run.proofs.length}
-                  </small>
-                )}
-              </button>
-            )}
+            ))}
             <i />
             <button
               className="quiet icon"
@@ -3717,7 +3832,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               aria-pressed={full}
               onClick={() => setFull(!full)}
             >
-              {full ? <Minimize2 /> : <Expand />}
+              {full ? <Minimize2 /> : <Maximize2 />}
             </button>
           </header>
           <div className="pane">
@@ -3790,71 +3905,94 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   ) : (
                     <small>Waiting for a view</small>
                   )}
-                </div>
-                {frame && (
-                  <div className="seen">
-                    <p title={frame.target.title}>{frame.target.title}</p>
+                  {frame && !readText && (
                     <button
-                      className="quiet icon"
+                      className="icon over"
                       title="Enlarge"
                       aria-label="Enlarge picture"
                       onClick={() => setZoom(true)}
                     >
-                      <Expand />
+                      <Maximize2 />
                     </button>
-                    <button
-                      className="quiet"
-                      aria-pressed={readText}
-                      onClick={() => setReadText(!readText)}
-                    >
-                      {readText ? "Preview" : "Read text"}
-                    </button>
+                  )}
+                </div>
+                {frame && (
+                  <div className="seen">
+                    <p title={frame.target.title}>{frame.target.title}</p>
                     <small>
                       {frame.target.app} ·{" "}
-                      {new Date(frame.at).toLocaleTimeString()} ·{" "}
-                      {frame.lines.length} lines read
+                      {new Date(frame.at).toLocaleTimeString()}
                     </small>
                   </div>
                 )}
-                <button className="task-link" onClick={() => show("tasks")}>
-                  <span>
-                    {frame && tasks.current.current
-                      ? "Likely task · " + activityLabel(tasks.current.current)
-                      : readingTask
-                        ? "Reading task…"
-                        : "Recent tasks"}
-                  </span>
-                  <ChevronDown />
-                </button>
-                <form
-                  className="watch"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!watch && phrase.trim().length < 2) return;
-                    setWatch(watch ? "" : phrase.trim());
-                  }}
-                >
-                  <Bell />
-                  <input
-                    maxLength={80}
-                    aria-label="Watch phrase"
-                    placeholder="Watch for text…"
-                    disabled={!!watch}
-                    value={phrase}
-                    onChange={(e) => setPhrase(e.target.value)}
-                  />
+                <div className="lines-list">
                   <button
-                    disabled={!watch && (!frame || phrase.trim().length < 2)}
+                    className="quiet line task-link"
+                    onClick={() => show("tasks")}
                   >
-                    {watch ? "Cancel alert" : "Watch once"}
+                    <History />
+                    <span>
+                      {frame && tasks.current.current
+                        ? activityLabel(tasks.current.current)
+                        : readingTask
+                          ? "Reading task…"
+                          : "Recent tasks"}
+                    </span>
+                    {frame && tasks.current.current && (
+                      <small>Likely task</small>
+                    )}
+                    <ChevronRight />
                   </button>
-                </form>
-                <div className="toggles">
-                  <label title="Interprets the shared view and recent activity on this computer">
-                    Local vision
+                  {frame && (
+                    <button
+                      className="quiet line"
+                      aria-label={readText ? "Preview" : "Read text"}
+                      onClick={() => setReadText(!readText)}
+                    >
+                      {readText ? <Image /> : <ScanText />}
+                      <span>{readText ? "Preview" : "Read text"}</span>
+                      <small>
+                        {frame.lines.length}{" "}
+                        {frame.lines.length === 1 ? "line" : "lines"}
+                      </small>
+                      <ChevronRight />
+                    </button>
+                  )}
+                  <form
+                    className={"line" + (watch ? " set" : "")}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!watch && phrase.trim().length < 2) return;
+                      setWatch(watch ? "" : phrase.trim());
+                    }}
+                  >
+                    <Bell />
+                    <input
+                      maxLength={80}
+                      aria-label="Watch phrase"
+                      placeholder="Tell me when this text shows up…"
+                      disabled={!!watch}
+                      value={phrase}
+                      onChange={(e) => setPhrase(e.target.value)}
+                    />
+                    {(watch || phrase.trim().length > 1) && (
+                      <button disabled={!watch && !frame}>
+                        {watch ? "Cancel alert" : "Watch once"}
+                      </button>
+                    )}
+                  </form>
+                </div>
+                <h3>While it watches</h3>
+                <div className="lines-list">
+                  <label className="line">
+                    <span>
+                      Local vision
+                      <small>Works out what you are doing</small>
+                    </span>
                     <input
                       type="checkbox"
                       className="switch"
+                      aria-label="Local vision"
                       checked={visionTasks}
                       onChange={(e) => {
                         setVisionTasks(e.target.checked);
@@ -3872,8 +4010,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                     />
                   </label>
                   {visionTasks && (
-                    <label>
-                      Offer help across apps
+                    <label className="line">
+                      <span>
+                        Offer help across apps
+                        <small>When it has a good guess at your goal</small>
+                      </span>
                       <input
                         type="checkbox"
                         className="switch"
@@ -3882,8 +4023,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                       />
                     </label>
                   )}
-                  <label>
-                    Alert me to new build, test or deployment failures
+                  <label className="line">
+                    <span>
+                      Alert me to new build failures
+                      <small>And failed tests and deployments</small>
+                    </span>
                     <input
                       type="checkbox"
                       className="switch"
@@ -3900,6 +4044,43 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     </main>
   );
 }
+
+const commandIcons: Record<string, LucideIcon> = {
+  new: SquarePen,
+  search: Search,
+  find: TextSearch,
+  previous: ChevronUp,
+  next: ChevronDown,
+  pin: Pin,
+  rename: Pencil,
+  branch: GitBranch,
+  archive: Archive,
+  delete: Trash2,
+  markdown: Copy,
+  code: Code,
+  back: ChevronLeft,
+  forward: ChevronRight,
+  settings: Settings,
+  keys: Keyboard,
+  memory: NotebookText,
+  lab: FlaskConical,
+  sidebar: PanelLeft,
+  side: PanelRight,
+  changes: FileDiff,
+  mini: PictureInPicture2,
+  hide: EyeOff,
+  theme: SunMoon,
+  bigger: AArrowUp,
+  smaller: AArrowDown,
+  normal: ALargeSmall,
+  write: TextCursorInput,
+  attach: Paperclip,
+  start: MessageCircle,
+  agent: Bot,
+  mic: Mic,
+  pause: Pause,
+  stop: CircleStop,
+};
 
 // The picture on its own, as large as the window allows.
 function Zoom({

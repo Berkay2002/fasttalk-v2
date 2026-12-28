@@ -1,51 +1,53 @@
 import { useState } from "react";
+import { History } from "lucide-react";
 import { Group, Row } from "./Settings";
 import { activityLabel, parseRules, type ActivityTracker } from "./activity.ts";
 import type { Book } from "./memory.ts";
 
+const clock = (at: number) =>
+  new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export function TaskPanel({ tracker }: { tracker: ActivityTracker }) {
   return (
     <div className="steps">
       {tracker.goals.context(Date.now()) && (
         <>
-          <p>
-            <b>Likely goal</b> {tracker.goals.goal}
-          </p>
-          <ol>
+          <h3>Likely goal</h3>
+          <p className="lead">{tracker.goals.goal}</p>
+          <ol className="trail">
             {tracker.goals.steps.slice(0, 5).map((s, i) => (
               <li key={i}>
                 <div>
                   {s.task}
                   <small>
-                    {s.app} · “{s.quote}” ·{" "}
-                    {new Date(s.at).toLocaleTimeString()}
+                    “{s.quote}” in {s.app}
                   </small>
                 </div>
+                <time>{clock(s.at)}</time>
               </li>
             ))}
           </ol>
         </>
       )}
       {!tracker.history.length && (
-        <p>
-          Nothing recognized yet. Each guess shows the words on screen it came
-          from.
-        </p>
+        <div className="blank">
+          <History />
+          <p>Nothing recognized yet</p>
+          <small>Each guess shows the words on screen it came from.</small>
+        </div>
       )}
-      <ol>
+      {!!tracker.history.length && <h3>Recent tasks</h3>}
+      <ol className="trail">
         {tracker.history.map((item, i) => (
           <li key={i}>
             <div>
-              <strong>{activityLabel(item)}</strong>
-              <small>
-                {new Date(item.start).toLocaleTimeString()} ·{" "}
-                {item.apps.join(" → ")}
-              </small>
+              {activityLabel(item)}
+              <small>{item.apps.join(" → ")}</small>
               <small>
                 {item.visual ? "Local vision · Saw" : "Matched"} “{item.reason}”
                 in {item.title}
               </small>
             </div>
+            <time>{clock(item.start)}</time>
           </li>
         ))}
       </ol>

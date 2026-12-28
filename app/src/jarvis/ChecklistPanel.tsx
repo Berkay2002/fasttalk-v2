@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { Check, ChevronRight, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  ListChecks,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import {
   gap,
   nextStep,
@@ -66,21 +72,36 @@ export function ChecklistPanel({ run, book, start, mark, undo, save }: Props) {
     <div className="steps">
       {run ? (
         <>
-          <p>
-            <b>{run.list.name}</b> · {run.proofs.filter(Boolean).length} of{" "}
-            {run.proofs.length} complete
-          </p>
+          <div className="headline">
+            <span>{run.list.name}</span>
+            <small>
+              {run.proofs.filter(Boolean).length} of {run.proofs.length}{" "}
+              complete
+            </small>
+            <progress
+              max={run.proofs.length}
+              value={run.proofs.filter(Boolean).length}
+            />
+          </div>
           <ol>
             {run.list.steps.map((s, i) => {
               const proof = run.proofs[i];
               return (
                 <li
                   key={i}
-                  className={proof ? "done" : gap(run) === i ? "missed" : ""}
+                  className={
+                    proof
+                      ? "done"
+                      : gap(run) === i
+                        ? "missed"
+                        : i === nextStep(run)
+                          ? "now"
+                          : ""
+                  }
                 >
-                  <b>{proof ? <Check /> : i + 1}</b>
+                  <b>{proof && <Check />}</b>
                   <div>
-                    <strong>{s.label}</strong>
+                    {s.label}
                     <small>
                       {proof
                         ? (proof.app
@@ -119,16 +140,21 @@ export function ChecklistPanel({ run, book, start, mark, undo, save }: Props) {
         </>
       ) : (
         <>
-          <p>
-            FastTalk ticks a step when its text appears on screen, and asks once
+          <small>
+            A step is ticked when its text appears on screen. You are asked once
             if one looks skipped.
-          </p>
+          </small>
+          {saved.length > 0 && <h3>Saved</h3>}
           {saved.length > 0 && (
             <div className="saved-lists">
               {saved.map((l) => (
                 <div key={l.name}>
-                  <button className="quiet" onClick={() => open(l)}>
-                    {l.name}
+                  <button className="quiet line" onClick={() => open(l)}>
+                    <ListChecks />
+                    <span>{l.name}</span>
+                    <small>
+                      {l.steps.length} {l.steps.length === 1 ? "step" : "steps"}
+                    </small>
                     <ChevronRight />
                   </button>
                   <button
@@ -149,8 +175,9 @@ export function ChecklistPanel({ run, book, start, mark, undo, save }: Props) {
               ))}
             </div>
           )}
+          <h3>New checklist</h3>
           <label>
-            Checklist name
+            Name
             <input
               aria-label="Checklist name"
               value={name}
@@ -185,7 +212,6 @@ export function ChecklistPanel({ run, book, start, mark, undo, save }: Props) {
           </label>
           {error && <p role="alert">{error}</p>}
           <footer>
-            <button onClick={close}>Cancel</button>
             <button className="primary" onClick={submit}>
               {updating ? "Replace and start" : "Start checklist"}
             </button>

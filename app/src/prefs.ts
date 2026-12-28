@@ -19,6 +19,7 @@ export type Prefs = {
   send: "enter" | "mod";
   usage: boolean;
   attention: boolean;
+  told: boolean; // That chats are not kept unless you ask.
   group: "project" | "list";
   sort: "at" | "created";
   closed: string[]; // Projects folded shut in the sidebar.
@@ -28,8 +29,8 @@ export type Prefs = {
 };
 export const defaults: Prefs = {
   mode: "system",
-  dark: { bg: "#181818", ink: "#ededed", accent: "", k: 1 },
-  light: { bg: "#ffffff", ink: "#1a1c1f", accent: "", k: 1 },
+  dark: { bg: "#181818", ink: "#ffffff", accent: "#3a83f7", k: 1 },
+  light: { bg: "#ffffff", ink: "#1a1c1f", accent: "#3a83f7", k: 1 },
   uiFont: "",
   codeFont: "",
   size: 14,
@@ -42,6 +43,7 @@ export const defaults: Prefs = {
   send: "enter",
   usage: true,
   attention: true,
+  told: false,
   group: "project",
   sort: "at",
   closed: [],
@@ -55,6 +57,10 @@ type Preset = Record<
 >;
 export const presets: Record<string, Preset> = {
   FastTalk: {
+    dark: ["#181818", "#ffffff", "#3a83f7"],
+    light: ["#ffffff", "#1a1c1f", "#3a83f7"],
+  },
+  "Black and white": {
     dark: ["#181818", "#ededed", ""],
     light: ["#ffffff", "#1a1c1f", ""],
   },
@@ -142,6 +148,7 @@ export function readPrefs(text: string | null): Prefs {
     send: one(p.send, ["enter", "mod"], d.send),
     usage: flag(p.usage, d.usage),
     attention: flag(p.attention, d.attention),
+    told: flag(p.told, d.told),
     group: one(p.group, ["project", "list"], d.group),
     sort: one(p.sort, ["at", "created"], d.sort),
     closed: Array.isArray(p.closed)
@@ -155,9 +162,9 @@ export function readPrefs(text: string | null): Prefs {
   };
 }
 // Dark or light text on top of an accent, whichever reads better.
-export function textOn(color: string) {
+export function textOn(color: string, strength = 1) {
   const [r, g, b] = [1, 3, 5].map((i) => {
-    const v = parseInt(color.slice(i, i + 2), 16) / 255;
+    const v = (parseInt(color.slice(i, i + 2), 16) / 255) * strength;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? "#0d0d0d" : "#ffffff";
@@ -189,9 +196,10 @@ function apply() {
   set("--bg", look.bg);
   set("--ink", look.ink);
   set("--k", String(look.k));
-  set("--solid", look.accent);
-  set("--on-solid", look.accent && textOn(look.accent));
-  set("--link", look.accent);
+  // theme.css draws buttons with 79% of the accent and black.
+  root.toggleAttribute("data-plain", !look.accent);
+  set("--accent", look.accent);
+  set("--on-fill", look.accent && textOn(look.accent, 0.79));
   set("--size", prefs.size + "px");
   set("--code-size", prefs.codeSize + "px");
   set("--ui-font", prefs.uiFont);

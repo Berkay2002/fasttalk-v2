@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { ArchiveRestore, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  ArchiveRestore,
+  Pencil,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { copy, toast } from "../components/Overlay";
 import {
   defaults,
@@ -61,7 +68,7 @@ function Theme({ side }: { side: "light" | "dark" }) {
     return look.bg === bg && look.ink === ink && look.accent === accent;
   });
   const title = side === "dark" ? "Dark theme" : "Light theme";
-  const colour = (label: string, key: "accent" | "bg" | "ink", or = "") => (
+  const colour = (label: string, key: "accent" | "bg" | "ink") => (
     <Row label={label}>
       <span className="colour">
         {key === "accent" && look.accent && (
@@ -75,35 +82,45 @@ function Theme({ side }: { side: "light" | "dark" }) {
             <X />
           </button>
         )}
-        <code>{look[key] || "None"}</code>
-        <input
-          type="color"
-          className={look[key] ? undefined : "unset"}
-          aria-label={title + " " + label.toLowerCase()}
-          value={look[key] || or}
-          onChange={(e) => set({ [key]: e.target.value })}
-        />
+        <span className="swatch">
+          <i style={{ background: look[key] || undefined }} />
+          {look[key].toUpperCase() || "None"}
+          <input
+            type="color"
+            aria-label={title + " " + label.toLowerCase()}
+            value={look[key] || "#3a83f7"}
+            onChange={(e) => set({ [key]: e.target.value })}
+          />
+        </span>
       </span>
     </Row>
   );
   return (
     <Group title={title}>
       <Row label="Theme">
-        <select
-          aria-label={title}
-          value={name ?? ""}
-          onChange={(e) => {
-            const [bg, ink, accent] = presets[e.target.value][side];
-            set({ bg, ink, accent });
-          }}
-        >
-          {!name && <option value="">Your own</option>}
-          {Object.keys(presets).map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
+        <span className="themes">
+          <b
+            aria-hidden
+            style={{ background: look.bg, color: look.accent || look.ink }}
+          >
+            Aa
+          </b>
+          <select
+            aria-label={title}
+            value={name ?? ""}
+            onChange={(e) => {
+              const [bg, ink, accent] = presets[e.target.value][side];
+              set({ bg, ink, accent });
+            }}
+          >
+            {!name && <option value="">Your own</option>}
+            {Object.keys(presets).map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </span>
       </Row>
-      {colour("Accent", "accent", side === "dark" ? "#6cb6ff" : "#0a66c8")}
+      {colour("Accent", "accent")}
       {colour("Background", "bg")}
       {colour("Text", "ink")}
       <Row label="Contrast">
@@ -204,16 +221,22 @@ export function Appearance() {
     <>
       <Group title="Colors">
         <Row label="Mode">
-          <Choice<Prefs["mode"]>
-            label="Color mode"
-            value={p.mode}
-            set={(mode) => setPrefs({ mode })}
-            options={[
-              ["light", "Light"],
-              ["dark", "Dark"],
-              ["system", "System"],
-            ]}
-          />
+          <span className="modes" role="radiogroup" aria-label="Color mode">
+            {(["system", "light", "dark"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                title={mode[0].toUpperCase() + mode.slice(1)}
+                aria-label={mode[0].toUpperCase() + mode.slice(1)}
+                aria-checked={mode === p.mode}
+                onClick={() => setPrefs({ mode })}
+              >
+                {mode !== "dark" && <i />}
+                {mode !== "light" && <i className="night" />}
+              </button>
+            ))}
+          </span>
         </Row>
       </Group>
       {p.mode !== "dark" && <Theme side="light" />}
@@ -344,12 +367,15 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
       <div className="group">
         <div>
           <div className="find">
-            <input
-              aria-label="Search shortcuts"
-              placeholder="Search shortcuts"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            <div className="seek">
+              <Search />
+              <input
+                aria-label="Search shortcuts"
+                placeholder="Search shortcuts"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
             <button
               type="button"
               disabled={!Object.keys(own).length}
@@ -386,21 +412,12 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                         <RotateCcw />
                       </button>
                     )}
-                    {!!mine.length && (
-                      <button
-                        type="button"
-                        className="quiet icon clear"
-                        title="Remove shortcut"
-                        aria-label={"Remove shortcut for " + c.title}
-                        onClick={() => save(c.id, "")}
-                      >
-                        <X />
-                      </button>
-                    )}
                     <button
                       type="button"
                       aria-label={"Change shortcut for " + c.title}
-                      className={waiting === c.id ? "waiting" : "quiet"}
+                      className={
+                        "combo " + (waiting === c.id ? "waiting" : "quiet")
+                      }
                       onClick={() => setWaiting(c.id)}
                       onBlur={() => setWaiting("")}
                       onKeyDown={(e) => {
@@ -433,12 +450,30 @@ export function Shortcuts({ commands }: { commands: Command[] }) {
                         setWaiting("");
                       }}
                     >
-                      {waiting === c.id
-                        ? "Press the keys…"
-                        : mine.length
-                          ? showKeys(mine[0])
-                          : "None"}
+                      {waiting === c.id ? (
+                        "Press the keys…"
+                      ) : (
+                        <>
+                          {mine.length ? (
+                            <kbd>{showKeys(mine[0])}</kbd>
+                          ) : (
+                            "None"
+                          )}
+                          <Pencil />
+                        </>
+                      )}
                     </button>
+                    {!!mine.length && (
+                      <button
+                        type="button"
+                        className="quiet icon"
+                        title="Remove shortcut"
+                        aria-label={"Remove shortcut for " + c.title}
+                        onClick={() => save(c.id, "")}
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
                   </span>
                 </Row>
               );

@@ -6,17 +6,21 @@
   margin: 0;
   border: 0;
   color: var(--text);
-  background: var(--popover);
+  background: color-mix(in srgb, var(--popover) 90%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 .menu {
   width: max-content;
   min-width: 200px;
-  max-width: min(340px, 92vw);
-  padding: 5px;
-  border-radius: 14px;
+  max-width: min(360px, 92vw);
+  padding: 6px;
+  border-radius: 16px;
   box-shadow: var(--shadow);
   overflow-y: auto;
+  scrollbar-width: none;
   outline: none;
+  font-size: 0.929rem;
 }
 .menu:popover-open {
   transition:
@@ -33,15 +37,16 @@
   display: flex;
   width: 100%;
   height: auto;
-  min-height: 30px;
-  padding: 5px 9px;
-  gap: 9px;
+  min-height: 28px;
+  padding: 4px 8px;
+  gap: 8px;
   justify-content: flex-start;
   text-align: left;
   color: var(--text);
   background: none;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
+  transition: none;
 }
 .menu > button:active:enabled {
   transform: none;
@@ -56,10 +61,10 @@
 .menu > button.danger {
   color: var(--bad);
 }
-.menu > button > svg:first-child {
-  color: var(--dim);
+.menu > button > svg {
+  color: var(--soft);
 }
-.menu > button.danger > svg:first-child {
+.menu > button:is(.danger, [aria-disabled="true"]) > svg {
   color: inherit;
 }
 .menu > button > span {
@@ -69,45 +74,120 @@
   text-overflow: ellipsis;
 }
 .menu em {
-  display: block;
   font-style: normal;
-  font-size: 0.893rem;
-  line-height: 1.4;
   color: var(--faint);
+}
+.menu > button em {
+  display: block;
+  font-size: 0.857rem;
+  line-height: 1.35;
   white-space: normal;
 }
 .menu .none {
   visibility: hidden;
 }
 .menu hr {
-  margin: 5px 9px;
+  margin: 6px 8px;
   border: 0;
   border-top: 1px solid var(--line);
 }
 .menu > small {
   display: block;
-  padding: 6px 9px 3px;
+  padding: 5px 8px 4px;
+  font-size: inherit;
+  line-height: calc(18 / 13);
   color: var(--faint);
 }
-:is(.menu, .tip) kbd {
-  margin: 0 0 0 14px;
-  color: var(--faint);
-  font-size: 0.893rem;
+/* As wide as the message field it belongs to. */
+.menu.wide {
+  max-width: none;
+  border-radius: 18px;
+}
+.menu.wide > button em {
+  display: inline;
+  margin-left: 8px;
+  font-size: inherit;
+}
+/* Keys on a small plate. */
+kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--press);
+  font: inherit;
+  font-size: 0.857rem;
+  line-height: calc(16 / 12);
+  white-space: nowrap;
+  color: var(--dim);
+}
+.menu kbd {
+  margin-left: 14px;
+}
+/* One of a few steps, less to more. */
+.slider {
+  min-width: 228px;
+  padding: 5px 6px 6px;
+}
+.slider > span {
+  display: block;
+  padding: 0 2px 9px;
+}
+.slider > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: linear-gradient(var(--fill), var(--fill)) 0 0 /
+    calc(12px + (100% - 24px) * var(--at)) 100% no-repeat var(--press);
+}
+.slider i {
+  width: 4px;
+  height: 4px;
+  margin: -1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.slider input[type="range"] {
+  position: absolute;
+  inset: 0 -1px;
+  width: calc(100% + 2px);
+  height: 100%;
+  margin: 0;
+}
+.slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 24px;
+  background: none;
+}
+.slider input[type="range"]::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -1px;
+  background: #fff;
+  box-shadow: 0 1px 4px #0005;
+}
+:root[data-theme="light"] .slider i {
+  background: #0003;
 }
 
 /* Tips */
 .tip {
   width: max-content;
   max-width: 320px;
-  padding: 5px 9px;
-  border-radius: 9px;
+  padding: 5px 12px;
+  border-radius: 14px;
   box-shadow: var(--shadow);
-  font-size: 0.893rem;
+  font-size: 0.929rem;
+  line-height: calc(18 / 13);
   overflow-wrap: anywhere;
   pointer-events: none;
 }
 .tip kbd {
-  margin-left: 9px;
+  margin: 0 -5px 0 8px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  color: var(--text);
 }
 
 /* Short messages */
@@ -130,7 +210,9 @@
   max-width: min(480px, 90vw);
   padding: 4px 6px 4px 15px;
   border-radius: 18px;
-  background: var(--popover);
+  background: color-mix(in srgb, var(--popover) 90%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
   pointer-events: auto;
   transition:
@@ -142,7 +224,6 @@
 }
 .toasts button {
   height: 26px;
-  border-radius: 13px;
   color: var(--text);
 }
 @starting-style {
@@ -163,7 +244,7 @@
 }
 .ask h2 {
   font-size: 1.143rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 .ask p {
   color: var(--dim);
@@ -176,11 +257,16 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
+}
+.ask footer button {
+  height: 32px;
+  padding: 0 14px;
 }
 button.remove {
   background: var(--bad-fill);
   border-color: transparent;
+  font-weight: 500;
   color: var(--bad);
 }
 
