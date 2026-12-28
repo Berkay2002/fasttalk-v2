@@ -113,6 +113,8 @@ pub struct WorkerSupervisor {
     diagnostic_receiver: Receiver<(DiagnosticStream, String)>,
     #[cfg(windows)]
     job: WindowsJob,
+    #[cfg(unix)]
+    tree: Option<crate::ProcessTree>,
 }
 
 impl WorkerSupervisor {
@@ -140,6 +142,8 @@ impl WorkerSupervisor {
             diagnostic_receiver,
             #[cfg(windows)]
             job: WindowsJob::new()?,
+            #[cfg(unix)]
+            tree: None,
         })
     }
 
@@ -161,12 +165,21 @@ impl WorkerSupervisor {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000);
         }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
         let mut child = command.spawn()?;
         #[cfg(windows)]
         if let Err(error) = self.job.assign(&child) {
             let _ = child.kill();
             let _ = child.wait();
             return Err(error);
+        }
+        #[cfg(unix)]
+        {
+            self.tree = Some(crate::ProcessTree::new(child.id())?);
         }
         if let Some(stdout) = child.stdout.take() {
             spawn_reader(
@@ -209,6 +222,8 @@ impl WorkerSupervisor {
         {
             self.last_exit_code = exit.code();
             self.child = None;
+            #[cfg(unix)]
+            drop(self.tree.take());
             self.schedule_restart();
         }
 
@@ -237,8 +252,8 @@ impl WorkerSupervisor {
         if let Some(mut child) = self.child.take() {
             #[cfg(windows)]
             self.job.terminate()?;
-            #[cfg(not(windows))]
-            child.kill()?;
+            #[cfg(unix)]
+            drop(self.tree.take());
             child.wait()?;
         }
         self.state = WorkerState::Stopped;
@@ -323,8 +338,8 @@ impl WorkerSupervisor {
         if let Some(mut child) = self.child.take() {
             #[cfg(windows)]
             self.job.terminate()?;
-            #[cfg(not(windows))]
-            child.kill()?;
+            #[cfg(unix)]
+            drop(self.tree.take());
             child.wait()?;
         }
         Ok(())
@@ -425,6 +440,7 @@ impl Drop for WindowsJob {
     }
 }
 
+#[cfg(windows)]
 unsafe impl Send for WindowsJob {}
 
 #[cfg(all(test, windows))]
