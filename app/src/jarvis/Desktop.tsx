@@ -63,6 +63,7 @@ import {
 import {
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -85,10 +86,11 @@ import { Logo } from "./Logo";
 import { Composer, type Suggestion } from "./Composer";
 import { textFile, type Attachment } from "./attachments";
 import { CommandMenu, type Entry } from "./CommandMenu";
-import { ChangesPanel } from "./Changes";
+import { ChangesPanel, Tally } from "./Changes";
+import { Context, Details, Line, Pick } from "./Details";
 import { Find } from "./Find";
 import { Plan, Working } from "./WorkSteps";
-import { files as changedFiles, noWork, type Work } from "./work";
+import { diff, files as changedFiles, noWork, tally, type Work } from "./work";
 import { Resizer } from "../components/Resizer";
 import {
   askFor,
@@ -133,6 +135,7 @@ import {
   FileDiff,
   FlaskConical,
   Folder,
+  FolderCode,
   Forward,
   GitBranch,
   History,
@@ -148,6 +151,7 @@ import {
   NotebookText,
   PanelLeft,
   PanelRight,
+  SquareMenu,
   Paperclip,
   PenLine,
   Pause,
@@ -422,6 +426,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [settings, setSettings] = useState<string | false>(false);
   const [nav, setNav] = useState(!narrow.matches);
   const [side, setSide] = useState(true);
+  // The details card sits beside the chat when both fit.
+  const middle = useRef<HTMLElement>(null);
+  const [roomy, setRoomy] = useState(true);
+  const [popped, setPopped] = useState(false);
   const { features, missing } = useSupport();
   const [queued, setQueued] = useState(""); // Asked before there is a view.
   // Taken once: it is either asked or given back, also when both come together.
@@ -437,6 +445,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   const [menu, setMenu] = useState<"all" | "chats" | false>(false);
   const [finding, setFinding] = useState(false);
   const [away, setAway] = useState(false); // Scrolled up, so don't follow.
+  const height = useRef(0);
   const [quote, setQuote] = useState<{ x: number; y: number; text: string }>();
   const [zoom, setZoom] = useState(false);
   const [full, setFull] = useState(false);
@@ -1021,6 +1030,16 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     narrow.addEventListener("change", fit);
     return () => narrow.removeEventListener("change", fit);
   }, []);
+  useLayoutEffect(() => {
+    const el = middle.current;
+    if (!el) return;
+    const size = new ResizeObserver(() => {
+      setRoomy(el.clientWidth >= 860);
+      if (el.clientWidth >= 860) setPopped(false);
+    });
+    size.observe(el);
+    return () => size.disconnect();
+  }, [!!settings, orb]);
   // The first question can be typed before a conversation exists.
   useEffect(() => {
     if (!queued || !active || busy || !(screenOff || frame)) return;
@@ -2184,6 +2203,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         return {
           label: usual ? "Default" : c.name,
           hint: usual && c.description ? defaultName(c.description) : undefined,
+          icon: o.category === "model" && <Logo of={workspace?.agent} />,
           on: c.id === o.value,
           off: wait,
           stay,
@@ -2192,6 +2212,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       });
     const model = options.find((o) => o.category === "model" && o.choices);
     const note = picking.current?.problem;
+    const rights =
+      active && external
+        ? options.find((o) => o.category === "mode" && o.choices)
+        : undefined;
     return {
       agents: [
         ...(slots
@@ -2236,10 +2260,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       ],
       models: workspace
         ? [
-            { heading: plan.conversation },
             ...(model
               ? rows(model, true)
               : [
+                  { heading: plan.conversation },
                   {
                     label:
                       note ||
@@ -2247,14 +2271,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                         ? options.length
                           ? "Chooses its own model"
                           : "Loading models…"
-                        : "Its models show up after your first message"),
+                        : "Shown after your first message"),
                     off: true,
                   },
                 ]),
           ]
         : [
             { heading: "On this computer" },
-            { label: local, on: true, run: () => {} },
+            { label: local, icon: <Logo />, on: true, run: () => {} },
           ],
       effort: options
         .filter((o) => o.choices && o !== model && o.category !== "mode")
@@ -2265,45 +2289,33 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         )
         .flatMap((o, i) => [
           ...(i ? ["-" as const] : []),
-          { heading: o.category === "thought_level" ? "Effort" : o.name },
+          o.category === "thought_level"
+            ? { heading: "Reasoning", hint: modelLabel(options).model }
+            : { heading: o.name },
           ...rows(o),
         ]),
+      search: !!model,
+      rights: rights && {
+        label:
+          rights.choices!.find((c) => c.id === rights.value)?.name ??
+          rights.name,
+        tip: rights.name,
+        icon: rightsIcon(String(rights.value)),
+        items: [{ heading: rights.name }, ...rows(rights, true)],
+      },
       foot: [
-        ...(slots
-          ? [
-              {
-                label: "Agents in this chat…",
-                icon: <Bot />,
-                off: wait,
-                run: () => setSwitching(true),
-              },
-            ]
-          : workspace
-            ? [
-                {
-                  label: workspace.cwd ? "Change folder…" : "Choose a folder…",
-                  hint: workspace.cwd,
-                  icon: <Folder />,
-                  run: () => void chooseFolder(workspace.agent),
-                },
-              ]
-            : [
-                {
-                  label: "Agent settings…",
-                  icon: <SlidersHorizontal />,
-                  run: () => setSettings("agents"),
-                },
-              ]),
-        ...(active && external
-          ? [
-              {
-                label: "All settings…",
-                icon: <SlidersHorizontal />,
-                off: wait,
-                run: () => setInspectAgent(true),
-              },
-            ]
-          : []),
+        active && external
+          ? {
+              label: "All settings…",
+              icon: <SlidersHorizontal />,
+              off: wait,
+              run: () => setInspectAgent(true),
+            }
+          : {
+              label: "Agent settings…",
+              icon: <SlidersHorizontal />,
+              run: () => setSettings("agents"),
+            },
       ],
     };
   }
@@ -2381,10 +2393,14 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     external || (!active && workspace)
       ? ""
       : "The local model can’t read files. Choose an agent first.";
-  const canChange = useMemo(
-    () => changedFiles(history.flatMap((t) => t.steps ?? [])).length,
-    [history],
-  );
+  const changed = useMemo(() => {
+    const list = changedFiles(history.flatMap((t) => t.steps ?? []));
+    const lines = list.flatMap((f) =>
+      f.parts.flatMap((p) => diff(p.old, p.text)),
+    );
+    return { count: list.length, ...tally(lines) };
+  }, [history]);
+  const canChange = changed.count;
   const commands: Command[] = [
     [
       "new",
@@ -2511,6 +2527,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
       ["Mod+Alt+B"],
       () => toggleSide(),
       !active && !canChange && "Opens while a conversation is running",
+    ],
+    [
+      "details",
+      "Toggle thread details",
+      "View",
+      ["Mod+Shift+B"],
+      () => toggleDetails(),
     ],
     [
       "changes",
@@ -2855,16 +2878,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   );
   // The local model reads a short question. Agents take whole documents.
   const limit = noFiles ? 350 : 20000;
-  const rights =
-    active && external
-      ? agentOptions?.options.find((o) => o.category === "mode")
-      : undefined;
   const talksTo = active ? external : workspace;
-  const Rights = /bypass|full|yolo|never/i.test(String(rights?.value))
-    ? LockOpen
-    : /edit|auto/i.test(String(rights?.value))
-      ? PenLine
-      : Lock;
   const { model: modelName, effort } = modelLabel(talksTo ? tuning : []);
   const addItems = (): Item[] => [
     {
@@ -2979,6 +2993,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   ]
     .filter(Boolean)
     .join(" ");
+  // Said where you choose the window, so it is there when it matters.
   const notice =
     (target && !watching
       ? (target === "follow"
@@ -2996,57 +3011,154 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     : ({ follow: "Follow the front window", group: "Follow selected windows" }[
         target
       ] ?? noWindow);
-  const sourcePicker = (!active || screenOff) && !compact && (
-    <div className="source" title={noCapture || undefined}>
-      <AppWindow />
-      <span aria-hidden>{targetName}</span>
-      <select
-        aria-label={sourceLabel}
-        value={target}
-        disabled={busy || !!noCapture}
-        onPointerEnter={() => void refresh()}
-        onFocus={() => void refresh()}
-        onChange={(e) => setTarget(e.target.value)}
-      >
-        <option value="">{noWindow}</option>
-        <option value="follow">Follow the front window</option>
-        {features.some((f) => f.id === "group") && (
-          <option value="group">Follow selected windows</option>
-        )}
-        {targets.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.app} · {t.title}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-  const windowSet = sourcePicker && target === "group" && (
-    <div className="window-set" role="group" aria-label="Windows to follow">
-      <small>
-        {selected.length < 2
-          ? "Pick at least two windows"
-          : selected.length + " windows"}
-      </small>
-      {targets.map((t) => (
-        <label key={t.id} title={t.title}>
-          <input
-            type="checkbox"
-            checked={selected.includes(t.id)}
-            disabled={busy}
-            onChange={() =>
-              setSelected((ids) =>
-                ids.includes(t.id)
-                  ? ids.filter((id) => id !== t.id)
-                  : [...ids, t.id],
-              )
-            }
+  const canPick = !active || screenOff;
+  const toggleDetails = () =>
+    roomy ? setPrefs({ details: !prefs.details }) : setPopped(!popped);
+  const showDetails = !compact && (roomy ? prefs.details : popped);
+  const slots = thread.current?.slots;
+  const details = showDetails && (
+    <Details over={!roomy} close={() => setPopped(false)}>
+      <section aria-label="Window">
+        {canPick ? (
+          <Pick
+            icon={<AppWindow />}
+            label={targetName}
+            tip={noCapture || notice}
+          >
+            <select
+              aria-label={sourceLabel}
+              value={target}
+              disabled={busy || !!noCapture}
+              onPointerEnter={() => void refresh()}
+              onFocus={() => void refresh()}
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              <option value="">{noWindow}</option>
+              <option value="follow">Follow the front window</option>
+              {features.some((f) => f.id === "group") && (
+                <option value="group">Follow selected windows</option>
+              )}
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.app} · {t.title}
+                </option>
+              ))}
+            </select>
+          </Pick>
+        ) : (
+          <Line
+            icon={<AppWindow />}
+            label={frame?.target.title ?? targetName}
+            tip={route || undefined}
+            onClick={() => show("screen")}
           />
-          <span>{t.title}</span>
-          <small>{t.app}</small>
-        </label>
-      ))}
-    </div>
+        )}
+        {canPick && target === "group" && (
+          <div
+            className="window-set"
+            role="group"
+            aria-label="Windows to follow"
+          >
+            {targets.map((t) => (
+              <label key={t.id} title={t.app + " · " + t.title}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(t.id)}
+                  disabled={busy}
+                  onChange={() =>
+                    setSelected((ids) =>
+                      ids.includes(t.id)
+                        ? ids.filter((id) => id !== t.id)
+                        : [...ids, t.id],
+                    )
+                  }
+                />
+                <span>{t.title}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {watching ? (
+          <Line
+            icon={<Pause />}
+            label="Pause watching"
+            off={busy}
+            onClick={() => void start(true)}
+          />
+        ) : (
+          target && (
+            <Line
+              icon={<Play />}
+              label={
+                paused
+                  ? "Resume watching"
+                  : active
+                    ? "Share window"
+                    : "Start watching"
+              }
+              tip={
+                readyToWatch ? notice || undefined : "Pick at least two windows"
+              }
+              off={busy || !readyToWatch}
+              onClick={() => void start(false)}
+            />
+          )
+        )}
+      </section>
+      <section aria-label="Project">
+        <Pick icon={<Folder />} label={book.project} tip="Project">
+          <select
+            aria-label="Current project"
+            value={book.project}
+            disabled={active || busy || voice.busy || !loaded}
+            onChange={(e) => setBook((b) => changeProject(b, e.target.value))}
+          >
+            {book.projects.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </Pick>
+        {workspace && (
+          <Line
+            icon={<FolderCode />}
+            label={
+              workspace.cwd.split(/[/\\]/).filter(Boolean).at(-1) ??
+              "Choose folder…"
+            }
+            tip={workspace.cwd || "Where " + plan.conversation + " works"}
+            off={active || !loaded}
+            onClick={() => void chooseFolder(workspace.agent)}
+          />
+        )}
+        {!!canChange && (
+          <Line
+            icon={<FileDiff />}
+            label="Changes"
+            value={<Tally {...changed} />}
+            onClick={() => show("changes")}
+          />
+        )}
+      </section>
+      {slots && (
+        <section aria-label="Agents">
+          <Line
+            icon={<Bot />}
+            label="Agents"
+            value={slots.length}
+            off={locked}
+            onClick={() => {
+              setPopped(false);
+              setSwitching(true);
+            }}
+          />
+        </section>
+      )}
+      {external && agentOptions?.usage && (
+        <section aria-label="Context">
+          <Context {...agentOptions.usage} />
+        </section>
+      )}
+    </Details>
   );
   // Everything that is running, behind the one thing that shows it runs.
   const sessionItems = (resize = true): Item[] => [
@@ -3312,7 +3424,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         />
       )}
       <section
-        className="companion"
+        ref={middle}
+        className={"companion" + (details && roomy ? " beside" : "")}
         onClick={() => narrow.matches && nav && setNav(false)}
       >
         <header className="bar" data-tauri-drag-region>
@@ -3365,24 +3478,34 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 <Maximize2 />
               </button>
             ) : (
-              (active || !!canChange) && (
-                <button
-                  className="quiet icon"
-                  title={tip(
-                    "side",
-                    showSide ? "Hide side panel" : "Show side panel",
-                  )}
-                  aria-label="Side panel"
-                  aria-pressed={showSide}
-                  onClick={toggleSide}
-                >
-                  <PanelRight />
-                </button>
-              )
+              <button
+                className="quiet icon details-open"
+                title={tip("details", "Thread details")}
+                aria-label="Thread details"
+                aria-pressed={showDetails}
+                onClick={toggleDetails}
+              >
+                <SquareMenu />
+              </button>
+            )}
+            {!compact && (active || !!canChange) && (
+              <button
+                className="quiet icon"
+                title={tip(
+                  "side",
+                  showSide ? "Hide side panel" : "Show side panel",
+                )}
+                aria-label="Side panel"
+                aria-pressed={showSide}
+                onClick={toggleSide}
+              >
+                <PanelRight />
+              </button>
             )}
           </div>
         </header>
         <div className="thread">
+          {details}
           {finding && (
             <Find
               inside={chat}
@@ -3399,7 +3522,13 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             ref={chat}
             onScroll={(e) => {
               const box = e.currentTarget;
-              setAway(box.scrollHeight - box.scrollTop - box.clientHeight > 60);
+              // Moving up means reading, so an answer must not pull it back down.
+              const up = box.scrollTop < height.current;
+              height.current = box.scrollTop;
+              setAway(
+                box.scrollHeight - box.scrollTop - box.clientHeight >
+                  (up ? 1 : 60),
+              );
               setQuote(undefined);
             }}
             onPointerDown={() => setQuote(undefined)}
@@ -3677,11 +3806,10 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             {background && (
               <div className="strip">
                 <span>
-                  <b>{plan.conversation}</b> is working in the background.
-                  Questions use local chat.
+                  <b>{plan.conversation}</b> is working in the background
                 </span>
                 <button className="quiet" onClick={cancelBackground}>
-                  Cancel background task
+                  Cancel
                 </button>
               </div>
             )}
@@ -3731,7 +3859,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 )}
               </div>
             )}
-            {windowSet}
           </div>
           <Composer
             field={field}
@@ -3798,9 +3925,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
             }}
           >
             <i />
-            {external && agentOptions?.usage && prefs.usage && !compact && (
-              <Usage {...agentOptions.usage} />
-            )}
             {!compact && (
               <button
                 type="button"
@@ -3816,36 +3940,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 <Logo of={talksTo?.agent} />
                 <span>{talksTo ? modelName || plan.conversation : local}</span>
                 {effort && <small>{effort}</small>}
-              </button>
-            )}
-            {!compact && rights?.choices && (
-              <button
-                type="button"
-                className="quiet rights"
-                title={rights.description ?? rights.name}
-                aria-label={rights.name}
-                disabled={thinking || busy}
-                onClick={(e) =>
-                  openMenu(
-                    e.currentTarget,
-                    [
-                      { heading: rights.name },
-                      ...rights.choices!.map((c) => ({
-                        label: c.name,
-                        hint: c.description,
-                        on: c.id === rights.value,
-                        run: () => void configure(rights.id, c.id),
-                      })),
-                    ],
-                    true,
-                  )
-                }
-              >
-                <Rights />
-                <span>
-                  {rights.choices.find((c) => c.id === rights.value)?.name ??
-                    rights.name}
-                </span>
               </button>
             )}
             {voice.listening && (
@@ -3870,8 +3964,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               >
                 <Square fill="currentColor" />
               </button>
-            ) : (active || !target || question.trim() || attached.length) &&
-              !needsFolder ? (
+            ) : !needsFolder ? (
               <button
                 className="primary send"
                 aria-label="Send"
@@ -3898,7 +3991,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   <CornerUpRight />
                 )}
               </button>
-            ) : needsFolder ? (
+            ) : (
               <button
                 type="button"
                 className="primary"
@@ -3906,53 +3999,8 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               >
                 Choose a folder
               </button>
-            ) : (
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || !readyToWatch}
-                onClick={() => void start()}
-              >
-                {busy ? "Starting…" : "Start watching"}
-              </button>
             )}
           </Composer>
-          {sourcePicker && (
-            <div className="place">
-              {sourcePicker}
-              {!active && (
-                <div className="source">
-                  <Folder />
-                  <span aria-hidden>{book.project}</span>
-                  <select
-                    aria-label="Current project"
-                    value={book.project}
-                    disabled={busy || voice.busy || !loaded}
-                    onChange={(e) =>
-                      setBook((b) => changeProject(b, e.target.value))
-                    }
-                  >
-                    {book.projects.map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <i />
-              {active && screenOff && target && !compact && (
-                <button
-                  type="button"
-                  disabled={busy || !readyToWatch}
-                  onClick={() => void start(false)}
-                >
-                  {paused ? "Resume watching" : "Share window"}
-                </button>
-              )}
-            </div>
-          )}
-          {notice && (!compact || (watching && route)) && (
-            <small className="foot">{notice}</small>
-          )}
         </div>
       </section>
       {showSide && (
@@ -4028,11 +4076,11 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 <div className="screen">
                   {frame && readText ? (
                     <section className="read-view" aria-label="Recognized text">
-                      <small>
-                        {frame.lines.length
-                          ? "Select a line to find it in the preview."
-                          : missing("text") || "No text in this view."}
-                      </small>
+                      {!frame.lines.length && (
+                        <small>
+                          {missing("text") || "No text in this view"}
+                        </small>
+                      )}
                       {frame.lines.map((line, i) => (
                         <button
                           className="quiet"
@@ -4147,10 +4195,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 <h3>While it watches</h3>
                 <div className="lines-list">
                   <label className="line">
-                    <span>
-                      Local vision
-                      <small>Works out what you are doing</small>
-                    </span>
+                    <span>Local vision</span>
                     <input
                       type="checkbox"
                       className="switch"
@@ -4173,10 +4218,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   </label>
                   {visionTasks && (
                     <label className="line">
-                      <span>
-                        Offer help across apps
-                        <small>When it has a good guess at your goal</small>
-                      </span>
+                      <span>Offer help across apps</span>
                       <input
                         type="checkbox"
                         className="switch"
@@ -4186,10 +4228,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                     </label>
                   )}
                   <label className="line">
-                    <span>
-                      Alert me to new build failures
-                      <small>And failed tests and deployments</small>
-                    </span>
+                    <span>Alert me when a build, test or deployment fails</span>
                     <input
                       type="checkbox"
                       className="switch"
@@ -4229,6 +4268,7 @@ const commandIcons: Record<string, LucideIcon> = {
   sidebar: PanelLeft,
   side: PanelRight,
   changes: FileDiff,
+  details: SquareMenu,
   mini: PictureInPicture2,
   hide: EyeOff,
   theme: SunMoon,
@@ -4268,29 +4308,14 @@ function Zoom({
     </dialog>
   );
 }
-function Usage({ used, size }: { used: number; size: number }) {
-  const part = size ? Math.min(1, used / size) : 0;
-  const k = (n: number) => (n < 1000 ? n : Math.round(n / 1000) + "k");
-  const text =
-    Math.round(part * 100) +
-    "% of its memory used · " +
-    k(used) +
-    " of " +
-    k(size);
-  return (
-    <span className="usage" role="img" aria-label={text} title={text}>
-      <svg viewBox="0 0 16 16" className={part > 0.85 ? "high" : ""}>
-        <circle cx="8" cy="8" r="6" />
-        <circle
-          cx="8"
-          cy="8"
-          r="6"
-          pathLength="100"
-          strokeDasharray={part * 100 + " 100"}
-        />
-      </svg>
-    </span>
+// How free an agent is, by what it calls its modes.
+const rightsIcon = (mode: string) =>
+  /bypass|full|yolo|never/i.test(mode) ? (
+    <LockOpen />
+  ) : /edit|auto/i.test(mode) ? (
+    <PenLine />
+  ) : (
+    <Lock />
   );
-}
 // The model on this computer.
 const local = "Qwen3-VL";

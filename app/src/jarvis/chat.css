@@ -889,15 +889,8 @@ section > .more {
 .turn .attached {
   margin-bottom: 6px;
 }
-.composer :is(.agent-open, .rights) {
+.composer .agent-open {
   padding: 0 8px;
-}
-.composer .rights {
-  color: var(--dim);
-}
-.composer :is(.agent-open, .rights) svg {
-  width: 16px;
-  height: 16px;
 }
 .composer .agent-open {
   gap: 6px;
@@ -936,28 +929,6 @@ section > .more {
 .logo[data-of="hermes"] {
   --of: url("../assets/logos/hermes.svg");
 }
-.usage {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-}
-.usage svg {
-  width: 15px;
-  rotate: -90deg;
-}
-.usage circle {
-  fill: none;
-  stroke: var(--line-strong);
-  stroke-width: 2;
-}
-.usage circle + circle {
-  stroke: var(--dim);
-}
-.usage .high circle + circle {
-  stroke: var(--warn);
-}
-
 /* Command menu */
 .command {
   width: min(768px, 92vw);

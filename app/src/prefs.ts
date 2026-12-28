@@ -18,7 +18,7 @@ export type Prefs = {
   marks: "color" | "signs";
   followUp: "queue" | "steer";
   send: "enter" | "mod";
-  usage: boolean;
+  details: boolean; // The thread details card.
   attention: boolean;
   told: boolean; // That chats are not kept unless you ask.
   group: "project" | "list";
@@ -43,7 +43,7 @@ export const defaults: Prefs = {
   marks: "color",
   followUp: "queue",
   send: "enter",
-  usage: true,
+  details: true,
   attention: true,
   told: false,
   group: "project",
@@ -149,7 +149,7 @@ export function readPrefs(text: string | null): Prefs {
     marks: one(p.marks, ["color", "signs"], d.marks),
     followUp: one(p.followUp, ["queue", "steer"], d.followUp),
     send: one(p.send, ["enter", "mod"], d.send),
-    usage: flag(p.usage, d.usage),
+    details: flag(p.details, d.details),
     attention: flag(p.attention, d.attention),
     told: flag(p.told, d.told),
     group: one(p.group, ["project", "list"], d.group),

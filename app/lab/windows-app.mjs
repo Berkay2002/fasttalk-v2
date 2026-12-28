@@ -1,4 +1,4 @@
-import { begin, control, refresh, stop } from "./controls.mjs";
+import { begin, control, refresh, source, stop } from "./controls.mjs";
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -91,7 +91,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     );
     console.log("Both windows on secondary display");
   }
-  const picker = page.getByLabel("Capture source");
+  const picker = await source(page, "Capture");
   await picker.waitFor();
   // Agent tests also use this disposable profile. Avoid relying on settings
   // from the previous test or on its last pending notebook write.
@@ -445,7 +445,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       second.stderr.on("data", (b) => console.log(b.toString()));
       second.on("exit", (code) => console.log("worksheet closed", code));
       await control(page, "Pause watching");
-      await page.getByLabel("Resume source").waitFor();
+      await source(page, "Resume");
       await delay(3500);
       await refresh(page);
       const option = page
@@ -453,9 +453,9 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
         .locator("option")
         .filter({ hasText: "North Orchard" });
       await option.waitFor({ state: "attached" });
-      await page
-        .getByLabel("Resume source")
-        .selectOption(await option.getAttribute("value"));
+      await (
+        await source(page, "Resume")
+      ).selectOption(await option.getAttribute("value"));
       await control(page, "Resume watching");
       const offer = page
         .locator(".turn.Jarvis")
@@ -507,7 +507,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
     assert.equal(await page.locator(".turn").count(), 0);
     console.log("Compact mode and stop passed");
     await begin(page);
-    await page.getByLabel("Resume source").waitFor();
+    await source(page, "Resume");
     await ask("My goal is to plan a lunar greenhouse");
     await ask(
       "Give me one practical first step toward my goal. Mention the goal.",
@@ -517,7 +517,7 @@ foreach ($w in $windows) { if($w.MainWindowHandle -ne 0){[Windows.Forms.Screen]:
       .filter({ hasText: /greenhouse|lunar/i })
       .waitFor({ timeout: 45000 });
     assert.equal(await page.locator(".screen img").count(), 0);
-    await page.getByLabel("Resume source").selectOption(id);
+    await (await source(page, "Resume")).selectOption(id);
     await page
       .getByRole("button", { name: "Share window", exact: true })
       .click();

@@ -164,10 +164,6 @@ export function ThreadPanel({
         </button>
       </header>
       <div className="agent-body">
-        <small>
-          Everyone shares this thread, and keeps their own tools, model and
-          history.
-        </small>
         {thread.slots.map((slot) => (
           <div key={slot.id} className="pair">
             <button
@@ -222,6 +218,7 @@ export function ThreadPanel({
         {!adding && (
           <button
             disabled={full}
+            title={full ? "Close an agent to make room" : undefined}
             onClick={() => {
               setAdding(true);
               setSelected(undefined);
@@ -232,9 +229,6 @@ export function ThreadPanel({
             <Plus />
             New agent session
           </button>
-        )}
-        {full && (
-          <small>Close an inactive agent to make room for a new one.</small>
         )}
         {adding && (
           <>
@@ -311,10 +305,7 @@ export function ThreadPanel({
                     ))}
                   </select>
                   {resume && (
-                    <small>
-                      The agent continues its saved conversation. Previous
-                      messages stay with the agent.
-                    </small>
+                    <small>Earlier messages stay with the agent</small>
                   )}
                 </>
               ) : (
@@ -324,22 +315,12 @@ export function ThreadPanel({
         )}
         {(adding || selected) && (
           <>
-            {target && (
+            {target?.screen === "auto" || target?.screen === "text" ? (
               <small>
-                Screen questions ·{" "}
-                {target.screen === "auto"
-                  ? "Image when supported"
-                  : target.screen === "text"
-                    ? "Screen text"
-                    : "Separate vision provider"}{" "}
-                · Knowledge ·{" "}
-                {target.knowledge === "notes"
-                  ? "Project notes"
-                  : target.knowledge === "hindsight"
-                    ? "Hindsight"
-                    : "Agent memory"}
+                Sees your screen as{" "}
+                {target.screen === "auto" ? "pictures and text" : "text"}
               </small>
-            )}
+            ) : null}
             {!!missed.length && (
               <>
                 <label>
@@ -355,10 +336,7 @@ export function ThreadPanel({
                     Review {missed.length}{" "}
                     {missed.length === 1 ? "exchange" : "exchanges"}
                   </summary>
-                  <small>
-                    Only the excerpts below go to the selected conversation.
-                    Questions routed to another provider will leave them queued.
-                  </small>
+                  <small>Only these go along</small>
                   {missed.map((m, i) => (
                     <section key={i}>
                       <strong>{m.from}</strong>

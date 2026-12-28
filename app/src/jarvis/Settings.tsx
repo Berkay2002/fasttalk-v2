@@ -1,7 +1,8 @@
 import { isValidElement, type ReactNode } from "react";
+import { Info } from "lucide-react";
 
 // Rows under a title. A row is a label with one control, so clicking the
-// text operates it.
+// text operates it. A hint is what is so right now. A tip explains, on request.
 export function Group({
   title,
   children,
@@ -20,10 +21,12 @@ export function Group({
 export function Row({
   label,
   hint,
+  tip,
   children,
 }: {
   label: string;
   hint?: ReactNode;
+  tip?: string | false;
   children?: ReactNode;
 }) {
   // A button names itself. A label around it would be read out twice.
@@ -35,9 +38,17 @@ export function Row({
   return (
     <div className="row">
       <Line>
-        <span>{label}</span>
+        <span>
+          {label}
+          {tip && (
+            <i className="why" title={tip} aria-hidden>
+              <Info />
+            </i>
+          )}
+        </span>
         {children}
       </Line>
+      {tip && <span className="sr">{tip}</span>}
       {hint && <small>{hint}</small>}
     </div>
   );

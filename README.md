@@ -14,7 +14,7 @@ Click the logo and model in the message box to [switch sessions in one thread](d
 
 ## Use it on your desktop
 
-[Build and install FastTalk Desktop](docs/desktop.md) on a Windows machine with an NVIDIA GPU. It also runs on Linux and builds for macOS. [Platforms](docs/platforms.md) lists what works where. Launch **FastTalk Desktop**, pin one window and choose **Start watching**. Click **Watching** at the top to pause, stop or shrink it to a small window beside your work. The microphone is a separate opt-in. **Ctrl + Alt + Shift + X** stops everything from any app.
+[Build and install FastTalk Desktop](docs/desktop.md) on a Windows machine with an NVIDIA GPU. It also runs on Linux and builds for macOS. [Platforms](docs/platforms.md) lists what works where. Launch **FastTalk Desktop**, pick a window in the thread details at the top right and choose **Start watching**. Click **Watching** at the top to pause, stop or shrink it to a small window beside your work. The microphone is a separate opt-in. **Ctrl + Alt + Shift + X** stops everything from any app.
 
 - Ask “What does this error mean?” for a local vision answer about the selected window.
 - Ask “Where did 8427 come from?” for the earliest retained sighting, with the window title and time.
@@ -41,7 +41,7 @@ Choose **Checklist** while watching a window. Enter the status lines you expect 
 
 ## Make it yours
 
-The [agent guide and capability matrix](docs/agents.md) cover setup, available tools and what was tested. Hermes uses its own configured provider. In a conversation, click the model in the message box for its models, effort and settings. Type **/** for its commands. Files it changes show up under **Changes** beside the chat. Choose a separate **Task agent** to keep talking while it works. For example, say “Delegate, check the project instructions” to Hermes while chatting with Claude Code. Each agent uses its own settings and permissions.
+The [agent guide and capability matrix](docs/agents.md) cover setup, available tools and what was tested. Hermes uses its own configured provider. In a conversation, click the model in the message box for its models, effort, permissions and settings. The thread details at the top right hold the window, folder, agents and how full the agent’s context is. Type **/** for its commands. Files it changes show up under **Changes** beside the chat. Choose a separate **Task agent** to keep talking while it works. For example, say “Delegate, check the project instructions” to Hermes while chatting with Claude Code. Each agent uses its own settings and permissions.
 
 **Settings** holds voice controls, saved memory and [provider settings](docs/providers.md). Choose open mic, push to talk or a wake phrase. Keep FastTalk in the system tray or shrink it to a floating button. Press **Ctrl + K** to find any chat, action, setting or note. Colors, fonts and shortcuts are yours to change. Startup, saved chat and window history are opt-in.
 

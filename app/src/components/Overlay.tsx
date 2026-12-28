@@ -2,12 +2,13 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type KeyboardEvent as Keys,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check } from "lucide-react";
+import { Check, ChevronUp, Search } from "lucide-react";
 import { showKeys } from "../shortcuts";
 import "./overlay.css";
 
@@ -15,7 +16,7 @@ import "./overlay.css";
 // Anything in the app opens them with a function call.
 export type Item =
   | "-"
-  | { heading: string }
+  | { heading: string; hint?: string }
   | {
       label: string;
       run?: () => void;
@@ -34,6 +35,8 @@ export type Picker = {
   models: Item[];
   effort: Item[];
   foot: Item[];
+  search: boolean; // Among the models.
+  rights?: { label: string; tip: string; icon: ReactNode; items: Item[] };
 };
 type At = Element | { x: number; y: number };
 type Menu = { at: At; items: Item[] | Picker; end?: boolean };
@@ -165,6 +168,8 @@ function MenuView({ menu }: { menu: Menu }) {
   const ref = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const opened = useRef<At>(null);
+  const [find, setFind] = useState("");
+  const [asks, setAsks] = useState(false); // Its permissions are unfolded.
   const select = menu.at instanceof HTMLSelectElement;
   const wide = menu.at instanceof Element && menu.at.matches(".composer");
   useLayoutEffect(() => {
@@ -192,7 +197,9 @@ function MenuView({ menu }: { menu: Menu }) {
     el.style.transformOrigin = up ? "bottom" : "top";
     if (opens && (select || !Array.isArray(menu.items)))
       el.querySelector<HTMLElement>(
-        (select ? "" : ".models ") + "[aria-checked=true]",
+        select
+          ? "[aria-checked=true]"
+          : ".models :is(input, [aria-checked=true])",
       )?.focus();
     if (!el.contains(document.activeElement)) el.focus();
   }, [menu]);
@@ -203,6 +210,15 @@ function MenuView({ menu }: { menu: Menu }) {
       ),
     );
   function move(e: Keys) {
+    const search = ref.current!.querySelector<HTMLInputElement>("input");
+    const typing = document.activeElement === search && !!search;
+    const first = ref.current!.querySelector<HTMLElement>(
+      ".models button:not([aria-disabled=true])",
+    );
+    if (typing && ["ArrowDown", "Enter"].includes(e.key)) {
+      e.preventDefault();
+      return e.key === "Enter" ? first?.click() : first?.focus();
+    }
     const all = rows();
     const now = all.indexOf(document.activeElement as HTMLElement);
     const to = {
@@ -213,7 +229,8 @@ function MenuView({ menu }: { menu: Menu }) {
     }[e.key];
     if (e.key === "Tab") return void ref.current!.hidePopover();
     const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (side) {
+    // At the end of what you typed, an arrow goes on to the next column.
+    if (side && !(typing && find)) {
       const groups = Array.from(
         ref.current!.querySelectorAll('[role="group"]:has(button)'),
       );
@@ -225,9 +242,11 @@ function MenuView({ menu }: { menu: Menu }) {
       row?.focus();
       return;
     }
-    if (to !== undefined) {
+    if (to !== undefined && !typing) {
       e.preventDefault();
       all[to]?.focus();
+    } else if (search) {
+      if (e.key.length === 1 && e.key !== " ") search.focus();
     } else if (
       e.key.length === 1 &&
       e.key !== " " &&
@@ -240,11 +259,24 @@ function MenuView({ menu }: { menu: Menu }) {
       all.find((r) => r.textContent?.toLowerCase().startsWith(t.text))?.focus();
     }
   }
+  const picker = Array.isArray(menu.items) ? null : menu.items;
+  const models = (picker?.models ?? []).filter(
+    (m) =>
+      !find ||
+      (m !== "-" &&
+        "label" in m &&
+        (m.label + " " + (m.hint ?? ""))
+          .toLowerCase()
+          .includes(find.trim().toLowerCase())),
+  );
   const row = (item: Item, i: number) =>
     item === "-" ? (
       <hr key={i} />
     ) : "heading" in item ? (
-      <small key={i}>{item.heading}</small>
+      <small key={i}>
+        {item.heading}
+        {item.hint && <em>{item.hint}</em>}
+      </small>
     ) : (
       <button
         key={i}
@@ -273,11 +305,7 @@ function MenuView({ menu }: { menu: Menu }) {
     );
   return (
     <div
-      className={
-        "menu" +
-        (wide ? " wide" : "") +
-        (Array.isArray(menu.items) ? "" : " picks")
-      }
+      className={"menu" + (wide ? " wide" : "") + (picker ? " picks" : "")}
       popover="auto"
       role="menu"
       tabIndex={-1}
@@ -289,22 +317,61 @@ function MenuView({ menu }: { menu: Menu }) {
         put({ menu: undefined });
       }}
     >
-      {Array.isArray(menu.items) ? (
-        menu.items.map(row)
-      ) : (
+      {picker ? (
         <>
           <div className="picker">
-            {(["agents", "models", "effort"] as const).map(
-              (part) =>
-                !!(menu.items as Picker)[part].length && (
-                  <div key={part} role="group" className={part}>
-                    {(menu.items as Picker)[part].map(row)}
-                  </div>
-                ),
+            <div role="group" className="agents">
+              {picker.agents.map(row)}
+            </div>
+            <div role="group" className="models">
+              {picker.search && (
+                <label className="top">
+                  <Search />
+                  <input
+                    aria-label="Search models"
+                    placeholder="Search models…"
+                    value={find}
+                    onChange={(e) => setFind(e.target.value)}
+                  />
+                </label>
+              )}
+              {models.map(row)}
+              {!models.length && <small>No such model</small>}
+            </div>
+            {!!picker.effort.length && (
+              <div role="group" className="effort">
+                {picker.effort.map(row)}
+              </div>
             )}
           </div>
-          {menu.items.foot.map(row)}
+          <div role="group" className="foot-bar">
+            {picker.foot.map(row)}
+            {picker.rights && (
+              <button
+                className="rights"
+                role="menuitem"
+                title={picker.rights.tip}
+                aria-expanded={asks}
+                onClick={() => setAsks(!asks)}
+              >
+                {picker.rights.icon}
+                <span>{picker.rights.label}</span>
+                <ChevronUp />
+              </button>
+            )}
+          </div>
+          {asks && picker.rights && (
+            <div
+              role="group"
+              className="menu-card"
+              onClick={() => setAsks(false)}
+            >
+              {picker.rights.items.map(row)}
+            </div>
+          )}
         </>
+      ) : (
+        (menu.items as Item[]).map(row)
       )}
     </div>
   );

@@ -7,6 +7,7 @@ import {
   delegatedRequest,
   screenInput,
   modelLabel,
+  tokens,
   shortName,
   withPicks,
 } from "../src/jarvis/capabilities.ts";
@@ -312,5 +313,13 @@ test("a model shows its short name and effort, and keeps your pick", () => {
     "Opus 5.6",
     "Extra high",
     "6.3 Astra",
+  ]);
+});
+test("token counts are short", () => {
+  assert.deepEqual([950, 371_200, 999_600, 1_250_000].map(tokens), [
+    "950",
+    "371k",
+    "1m",
+    "1.3m",
   ]);
 });

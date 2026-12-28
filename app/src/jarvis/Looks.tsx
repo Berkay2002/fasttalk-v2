@@ -300,7 +300,7 @@ export function Typing() {
     <Group title="Writing">
       <Row
         label="Send with"
-        hint={
+        tip={
           p.send === "enter"
             ? "Shift+Enter starts a new line."
             : "Enter starts a new line."
@@ -318,7 +318,7 @@ export function Typing() {
       </Row>
       <Row
         label="While an agent is working"
-        hint={
+        tip={
           (p.followUp === "queue"
             ? "New messages wait for their turn. "
             : "New messages interrupt and change direction. ") +
@@ -336,12 +336,9 @@ export function Typing() {
           ]}
         />
       </Row>
-      <Row label="Show how full the agent’s memory is">
-        <Switch on={p.usage} set={(usage) => setPrefs({ usage })} />
-      </Row>
       <Row
         label="Flash the window when an answer is ready"
-        hint="Only while you are in another app."
+        tip="Only while you are in another app."
       >
         <Switch on={p.attention} set={(attention) => setPrefs({ attention })} />
       </Row>
@@ -504,7 +501,7 @@ export function KeptChats({
       <Group title="On this computer">
         <Row
           label="Keep chats after you quit"
-          hint="Encrypted for your account. Messages with passwords or codes are left out, and so are pictures, screen text and file changes. The oldest go first when space runs out."
+          tip="Encrypted for your account. Messages with passwords or codes are left out, and so are pictures, screen text and file changes. The oldest go first when space runs out."
         >
           <Switch on={keep} set={setKeep} />
         </Row>

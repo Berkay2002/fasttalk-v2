@@ -1,4 +1,4 @@
-import { control, refresh, stop } from "./controls.mjs";
+import { control, refresh, source, stop } from "./controls.mjs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { writeFile } from "node:fs/promises";
@@ -62,7 +62,7 @@ export async function desktopInitiative(page, sample, sourceId) {
       await sample.setContent(
         `<title>FastTalk-Window-Check</title><main style="font:30px Segoe UI;padding:42px"><h2>${name}</h2><p>${object}: 14</p><p>${label}: ${old} ${unit}</p></main>`,
       );
-      await page.getByLabel("Capture source").selectOption(sourceId);
+      await (await source(page, "Capture")).selectOption(sourceId);
       await button("Start watching").click();
       await page.locator(".screen img").waitFor();
       await page.getByLabel("Local vision", { exact: true }).check();
@@ -78,7 +78,7 @@ export async function desktopInitiative(page, sample, sourceId) {
       await control(page, "Pause watching");
       const child = worksheet(name, object, label, unit, value);
       try {
-        const picker = page.getByLabel("Resume source");
+        const picker = await source(page, "Resume");
         const option = picker
           .locator("option")
           .filter({ hasText: "FastTalk paired worksheet" });

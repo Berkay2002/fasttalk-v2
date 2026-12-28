@@ -408,15 +408,6 @@
 .tray > * + * {
   border-top: 1px solid var(--line);
 }
-.place {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 4px 0;
-}
-.place > i {
-  flex: 1;
-}
 .strip {
   display: flex;
   align-items: center;
@@ -471,7 +462,7 @@
 .composer .tools > i {
   flex: 1;
 }
-.composer .tools > :is(.icon, .agent-open, .rights) {
+.composer .tools > :is(.icon, .agent-open) {
   border-radius: 8px;
 }
 .composer .tools > .icon svg {
@@ -535,86 +526,10 @@
 .hearing .mark {
   font-size: 1.214rem;
 }
-/* The words size the row. The select lies on top of them, without its own. */
-.source {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 28px;
-  min-width: 0;
-  max-width: 290px;
-  border-radius: 99px;
-  font-size: 0.929rem;
-  color: var(--soft);
-}
-.source > svg {
-  position: absolute;
-  left: 10px;
-  pointer-events: none;
-}
-.source > span {
-  padding: 0 28px 0 33px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.source select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  border-color: transparent;
-  color: transparent;
-}
-.source select:focus-visible {
-  border-color: var(--accent);
-}
-.source:has(:disabled) {
-  opacity: 0.5;
-}
 .agent-open span {
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.window-set {
-  padding: 8px;
-  max-height: 210px;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-}
-.window-set > small {
-  display: block;
-  padding: 4px 8px 6px;
-}
-.window-set label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 8px;
-  border-radius: 9px;
-}
-.window-set label:hover {
-  background: var(--hover);
-}
-.window-set label span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.window-set label small {
-  color: var(--faint);
-}
-/* Where your words go, under the field. */
-small.foot {
-  padding: 8px 16px 0;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.857rem;
-  color: var(--faint);
 }
 .suggestions {
   display: flex;
@@ -625,6 +540,159 @@ small.foot {
 }
 .suggestions button {
   border-color: var(--line);
+}
+
+/* Thread details: what this chat works with, in sections of short rows. */
+.details {
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  right: 12px;
+  width: 264px;
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 16px;
+  background: var(--popover);
+  box-shadow: var(--shadow);
+}
+.details section {
+  padding: 8px;
+}
+.details section + section {
+  border-top: 1px solid var(--line);
+}
+.details section > button,
+.details .source {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 0.929rem;
+  font-weight: 500;
+  color: var(--soft);
+  text-align: left;
+}
+.details .source {
+  position: relative;
+}
+.details .source:hover {
+  background: var(--hover);
+}
+.details section > button > span,
+.details .source > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk .details svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+.desk .details svg:last-of-type:not(:first-child) {
+  width: 14px;
+}
+.details small {
+  font-size: inherit;
+  font-weight: 430;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.details .source select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-color: transparent;
+  border-radius: inherit;
+  background: none;
+  color: transparent;
+}
+.details .source select:focus-visible {
+  border-color: var(--accent);
+}
+/* Settled while a conversation runs, but still worth reading. */
+.details [aria-label="Project"] button:disabled {
+  opacity: 1;
+}
+.details .source:has(:disabled) > svg:last-of-type {
+  display: none;
+}
+.meter {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 0.857rem;
+  color: var(--dim);
+}
+.meter > i {
+  height: 3px;
+  border-radius: 9px;
+  background: var(--line-strong);
+}
+.meter > i > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dim);
+}
+.meter .high > i {
+  background: var(--warn);
+}
+.meter .full > i {
+  background: var(--bad);
+}
+.meter b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+}
+.window-set {
+  max-height: 210px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.window-set label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.929rem;
+  color: var(--soft);
+}
+.window-set label:hover {
+  background: var(--hover);
+}
+.window-set label span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The chat moves over only as far as the card needs. */
+.companion.beside .turns {
+  padding-right: max(300px, 50% - 368px);
+  padding-left: max(64px, min(50% - 368px, 100% - 1036px));
+}
+.companion.beside .dock {
+  width: auto;
+  margin-right: max(276px, 50% - 392px);
+  margin-left: max(40px, min(50% - 392px, 100% - 1060px));
 }
 
 /* The side panel and the shelf slide in from where they belong. */
@@ -1232,6 +1300,30 @@ progress::-webkit-progress-value {
 }
 .row select {
   max-width: 100%;
+}
+/* Why, for whoever wonders. */
+.why {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  color: var(--faint);
+}
+.why:hover {
+  color: var(--soft);
+}
+.why svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sr.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .row > small {
   grid-column: 1;

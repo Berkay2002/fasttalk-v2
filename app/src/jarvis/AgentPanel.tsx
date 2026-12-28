@@ -62,7 +62,7 @@ export function AgentPanel({
               <p>This agent has no session settings to display.</p>
             )}
             {state.options.map((o) => (
-              <label key={o.id}>
+              <label key={o.id} title={o.description}>
                 <strong>{o.name}</strong>
                 {o.choices ? (
                   <select
@@ -98,7 +98,6 @@ export function AgentPanel({
                     }}
                   />
                 )}
-                {o.description && <small>{o.description}</small>}
               </label>
             ))}
             {!!state.commands.length && (

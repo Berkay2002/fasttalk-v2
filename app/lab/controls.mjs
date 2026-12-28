@@ -5,9 +5,26 @@ export async function control(page, name) {
 }
 export const stop = (page) => control(page, "(Stop watching|End conversation)");
 export async function sessions(page) {
-  await page.getByRole("button", { name: "Agent controls" }).click();
-  await page.getByRole("menuitem", { name: "Agents in this chat" }).click();
-  await page.locator(".menu").waitFor({ state: "detached" });
+  await details(page);
+  await page.locator(".details [aria-label=Agents] button").click();
+}
+// The card with the window, project and agents. It hides when there is little room.
+export async function details(page) {
+  const card = page.locator(".details");
+  for (let i = 0; i < 20 && !(await card.isVisible()); i++) {
+    await page.getByRole("button", { name: "Thread details" }).click();
+    await page.waitForTimeout(150);
+  }
+}
+// The list of windows: "Capture" before a conversation, "Resume" in one.
+export async function source(page, kind) {
+  const picker = page.getByLabel(kind + " source");
+  for (let i = 0; i < 60 && !(await picker.isVisible()); i++) {
+    if (!i || i % 5 === 0) await details(page);
+    await page.waitForTimeout(100);
+  }
+  await picker.waitFor();
+  return picker;
 }
 // Sending the first message starts it too. This is for when nothing is asked yet.
 export async function begin(page) {
@@ -15,10 +32,11 @@ export async function begin(page) {
   await page.keyboard.press(mac ? "Meta+K" : "Control+K");
   await page.keyboard.type("Start conversation");
   await page.keyboard.press("Enter");
-  await page.getByLabel("Resume source").waitFor();
+  await source(page, "Resume");
 }
 // The list of windows is read again when you reach for it.
 export async function refresh(page) {
+  await details(page);
   const picker = page.locator(
     "[aria-label='Capture source'], [aria-label='Resume source']",
   );

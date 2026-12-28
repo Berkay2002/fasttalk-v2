@@ -72,7 +72,7 @@ export function Providers({
       <Group title="Screen questions">
         <Row
           label="Which model looks at your screen"
-          hint={
+          tip={
             !external
               ? "Included. Runs on this computer, no account needed."
               : p.kind === "codex"
@@ -122,7 +122,7 @@ export function Providers({
           </Row>
         )}
         {api && (
-          <Row label="API key" hint="Forgotten when you close FastTalk.">
+          <Row label="API key" tip="Forgotten when you close FastTalk.">
             <input
               type="password"
               autoComplete="off"
@@ -154,7 +154,7 @@ export function Providers({
       <Group title={"Memory search in " + book.project}>
         <Row
           label="Finds notes by meaning"
-          hint={
+          tip={
             embedding
               ? "Asks before it sends your search and this project’s notes to the service."
               : "Included. Works offline."
@@ -234,10 +234,8 @@ export function Providers({
         )}
         <Row
           label="Hindsight bank"
-          hint={
-            status.hindsight ||
-            "“What do you remember about…” then also searches this bank on port 8888. FastTalk never writes to it."
-          }
+          hint={status.hindsight}
+          tip="“What do you remember about…” then also searches this bank on port 8888. FastTalk never writes to it."
         >
           <input
             placeholder="Bank ID"

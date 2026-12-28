@@ -32,7 +32,6 @@ export function TaskPanel({ tracker }: { tracker: ActivityTracker }) {
         <div className="blank">
           <History />
           <p>Nothing recognized yet</p>
-          <small>Each guess shows the words on screen it came from.</small>
         </div>
       )}
       {!!tracker.history.length && <h3>Recent tasks</h3>}
@@ -86,11 +85,11 @@ export function TaskSettings({
       />
       <Row
         label="Your own task names"
-        hint={
-          result ||
+        hint={result}
+        tip={
           "One per line: a name, then words to look for in " +
-            book.project +
-            "."
+          book.project +
+          "."
         }
       >
         <button
@@ -115,7 +114,7 @@ export function TaskSettings({
         <Row
           key={r.app + r.kind}
           label={r.app + " · " + r.kind + " suggestions"}
-          hint={
+          tip={
             r.until > Date.now()
               ? "Quiet until " + new Date(r.until).toLocaleString()
               : "On again after " + r.count + " dismissed"

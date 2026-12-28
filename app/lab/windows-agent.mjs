@@ -1,4 +1,11 @@
-import { begin, control, refresh, sessions, stop } from "./controls.mjs";
+import {
+  begin,
+  control,
+  refresh,
+  sessions,
+  source,
+  stop,
+} from "./controls.mjs";
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, copyFile } from "node:fs/promises";
@@ -128,7 +135,7 @@ await desktopAgent(
       );
       const choose = async (title, buttonName) => {
         await refresh(page);
-        const picker = page.getByLabel("Resume source");
+        const picker = await source(page, "Resume");
         await picker.selectOption(
           await picker
             .locator("option")
@@ -168,7 +175,7 @@ await desktopAgent(
         });
       assert.equal(await sample.getByLabel("City").inputValue(), "Stockholm");
       await control(page, "Pause watching");
-      await page.getByLabel("Resume source").waitFor();
+      await source(page, "Resume");
       await ask("paused");
       await expectReply("Reply 9 · paused");
       sheet = spawn(
@@ -298,7 +305,7 @@ await desktopAgent(
         "One thread · per-session controls, selective handoff, same-agent sessions, returning delta and independent delegation passed",
       );
       await stop(page);
-      await page.getByLabel("Capture source").waitFor();
+      await source(page, "Capture");
       await button("Settings and memory").click();
       await page.getByLabel("Conversation agent").selectOption("codex");
       await page.getByLabel("Computer use while sharing").selectOption("agent");
@@ -311,7 +318,7 @@ await desktopAgent(
       await ask("Open Notepad");
       await expectReply("Reply 2 · Open Notepad");
       await stop(page);
-      await page.getByLabel("Capture source").waitFor();
+      await source(page, "Capture");
       await button("Settings and memory").click();
       await page.getByLabel("Conversation agent").selectOption("");
       await page.getByLabel("Task screen access").selectOption("text");
@@ -329,7 +336,7 @@ await desktopAgent(
       await ask("Open Notepad");
       await expectReply(/Reply 1 · Open Notepad.*Task · Codex.*screen text/s);
       await control(page, "Pause watching");
-      await page.getByLabel("Resume source").waitFor();
+      await source(page, "Resume");
       await ask("Delegate paused");
       await expectReply(/Reply 2 · paused.*Task · Codex/s);
       const verifyRecall = async (q) => {

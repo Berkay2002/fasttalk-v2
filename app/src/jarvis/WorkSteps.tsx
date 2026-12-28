@@ -72,7 +72,7 @@ export function Worked({
           <StepRow key={s.id} step={s} />
         ))}
       </ol>
-      {note && <small>{note}</small>}
+      {note && <small className="sr">{note}</small>}
     </details>
   );
 }

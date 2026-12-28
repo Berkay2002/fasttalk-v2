@@ -1,3 +1,4 @@
+import { source } from "./controls.mjs";
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp, readFile } from "node:fs/promises";
@@ -73,7 +74,7 @@ export async function desktopAgent(run, env = {}) {
         "False",
       );
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await page.getByLabel("Capture source").waitFor();
+    await source(page, "Capture");
     check();
     const ask = async (text) => {
       await page.getByLabel("Ask Jarvis").fill(text);

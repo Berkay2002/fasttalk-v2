@@ -37,14 +37,11 @@ export function ExecutorSettings({
     setError("");
     setStatus("");
     if (executor)
-      void invoke("desktop_agent_discover", { agent: executor.agent })
-        .then(() => {
-          if (!stale)
-            setStatus("Ready. Say “Delegate” and what you want done.");
-        })
-        .catch((e) => {
+      void invoke("desktop_agent_discover", { agent: executor.agent }).catch(
+        (e) => {
           if (!stale) setStatus(errorMessage(e));
-        });
+        },
+      );
     return () => {
       stale = true;
     };
@@ -59,11 +56,12 @@ export function ExecutorSettings({
     <Group title="Task agent">
       <Row
         label="Works on tasks while you keep talking"
-        hint={
+        tip={
           executor
-            ? error || status || "Say “Delegate” and what you want done."
+            ? "Say “Delegate” and what you want done."
             : "A second agent with its own session, tools and permissions."
         }
+        hint={executor && (error || status)}
       >
         <select
           aria-label="Task agent"
@@ -85,10 +83,7 @@ export function ExecutorSettings({
       </Row>
       {executor && (
         <>
-          <Row
-            label="Task folder"
-            hint={executor.cwd || "Choose one before you delegate."}
-          >
+          <Row label="Task folder" hint={executor.cwd}>
             <button
               type="button"
               disabled={locked}
@@ -113,7 +108,7 @@ export function ExecutorSettings({
           </Row>
           <Row
             label="What the task agent sees"
-            hint={
+            tip={
               executor.screen === "text" || executor.screen === "auto"
                 ? "While you share, each task includes the current view and recent screen text."
                 : "Only your request. Your chat and notes stay out."
@@ -140,7 +135,7 @@ export function ExecutorSettings({
               taskName +
               " while sharing"
             }
-            hint="Opening, searching and filling then follow the agent’s own permissions. It may lack desktop tools."
+            tip="Opening, searching and filling then follow the agent’s own permissions. It may lack desktop tools."
           >
             <input
               disabled={locked}

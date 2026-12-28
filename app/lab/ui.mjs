@@ -1,7 +1,14 @@
 // Photographs every state of the desktop UI against the mock backend and fails
 // on console errors, sideways scrolling or text that is cut off without a sign.
 // node lab/ui.mjs [chromium|webkit] [dark|light] [windows|macos|linux]
-import { begin, control, sessions, stop } from "./controls.mjs";
+import {
+  begin,
+  control,
+  details,
+  sessions,
+  source,
+  stop,
+} from "./controls.mjs";
 import { createServer } from "vite";
 import * as playwright from "playwright";
 import { mkdir } from "node:fs/promises";
@@ -67,7 +74,7 @@ async function photograph(
               const css = getComputedStyle(el);
               const box = el.getBoundingClientRect();
               if (!box.width || css.visibility === "hidden") return false;
-              if (el.matches("pre *, .lines, .lines *")) return false; // scrolls inside its box
+              if (el.matches("pre *, .lines, .lines *, .sr")) return false; // scrolls inside its box
               const spills =
                 el.scrollWidth > el.clientWidth + 1 &&
                 css.display !== "inline" &&
@@ -98,7 +105,7 @@ async function photograph(
 }
 
 async function watch({ page, button }) {
-  await page.getByLabel("Capture source").selectOption("1");
+  await (await source(page, "Capture")).selectOption("1");
   await button("Start watching").click();
   await page.locator(".photo img").waitFor();
 }
@@ -110,7 +117,7 @@ const ask = async (page, text) => {
 scene("start", {}, ({ shot }) => shot());
 scene("start-agent", { query: "&agent=claude" }, ({ shot }) => shot());
 scene("start-group", {}, async ({ page, shot }) => {
-  await page.getByLabel("Capture source").selectOption("group");
+  await (await source(page, "Capture")).selectOption("group");
   await page.locator(".window-set input").first().check();
   await shot();
 });
@@ -157,6 +164,18 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
     .getByRole("menuitemradio", { name: "Opus 5.6", exact: true })
     .waitFor();
   await shot("-picker");
+  // Permissions sit in the same card, and the message field stays free of them.
+  assert.equal(await page.locator(".composer .rights").count(), 0);
+  const rights = page.locator(".foot-bar .rights");
+  const before = await rights.innerText();
+  await rights.click();
+  await shot("-rights");
+  await page.locator(".menu-card [aria-checked=false]").first().click();
+  await rights.filter({ hasNotText: before.trim() }).waitFor();
+  // Typing finds a model.
+  await page.getByLabel("Search models").pressSequentially("son");
+  assert.equal(await page.locator(".models [role=menuitemradio]").count(), 1);
+  await page.getByLabel("Search models").fill("");
   // What you pick shows at once, and the next chat starts with it.
   await page.getByRole("menuitemradio", { name: "Sonnet 5.6" }).click();
   await page.getByRole("menuitemradio", { name: "Extra high" }).click();
@@ -181,6 +200,7 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await sessions(page);
   await shot("-sessions");
   await button("Close sessions").click();
+  await page.locator(".meter").waitFor();
   await button("Agent controls").click();
   await page.getByRole("menuitem", { name: "Add an agent…" }).click();
   await shot("-new");
@@ -210,6 +230,17 @@ scene("rail", { query: "&agent=claude" }, async ({ page, shot }) => {
   await page.waitForFunction(
     () => document.querySelector(".turns").scrollTop > 40,
   );
+  // Reading a little further up while an answer comes in stays where you are.
+  await ask(page, "Write a release script");
+  await page.locator(".working").waitFor();
+  const at = await page.locator(".turns").evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return new Promise((done) =>
+      setTimeout(() => done((el.scrollTop -= 40)), 100),
+    );
+  });
+  await page.locator(".edits").waitFor();
+  assert.equal(await page.locator(".turns").evaluate((el) => el.scrollTop), at);
 });
 scene("waiting", {}, async ({ page, button, shot }) => {
   const field = page.getByLabel("Ask Jarvis");
@@ -218,7 +249,7 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   );
   await begin(page);
   await stop(page);
-  await page.getByLabel("Capture source").waitFor();
+  await source(page, "Capture");
   await picker.selectOption("follow");
   await ask(page, "What is on my screen?");
   await page.getByText("Waiting for a view", { exact: true }).first().waitFor();
@@ -229,7 +260,7 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   assert.equal(await page.locator(".turn.You").count(), 1);
   assert.equal(await field.inputValue(), "Another thought");
   await stop(page);
-  await page.getByLabel("Capture source").waitFor();
+  await source(page, "Capture");
   await page.waitForTimeout(300);
   assert.equal(await picker.inputValue(), "");
   // The microphone alone must not start watching the last window again.
@@ -238,7 +269,7 @@ scene("waiting", {}, async ({ page, button, shot }) => {
   assert.equal(await page.locator(".photo img").count(), 0);
   await button("Stop microphone").click();
   await stop(page);
-  await page.getByLabel("Capture source").waitFor();
+  await source(page, "Capture");
   await page.waitForTimeout(300);
   // The chat stays readable after Stop. Start a new one for the next part.
   assert.equal(await page.locator(".turn.You").count(), 1);
@@ -309,7 +340,7 @@ scene("chats", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await rows.getByText("Release", { exact: true }).waitFor();
   await page.keyboard.press(mod + "+f");
   await page.getByLabel("Find in chat").last().fill("version");
-  await page.getByText("/ 2").waitFor();
+  await page.locator(".find-bar").getByText("/ 2").waitFor();
   await shot("-find");
   await page.keyboard.press("Escape");
   await page.keyboard.press(mod + "+k");
@@ -424,6 +455,10 @@ for (const [name, size] of [
     await ask(s.page, "What is on my screen?");
     await s.page.locator(".turn.Jarvis").waitFor();
     await s.shot();
+    await details(s.page);
+    await s.shot("-details");
+    await s.page.locator(".turns").click({ position: { x: 5, y: 5 } });
+    assert.equal(await s.page.locator(".details").count(), 0);
     if (name === "small") {
       await s.button("Show sidebar").click();
       await s.shot("-sidebar");

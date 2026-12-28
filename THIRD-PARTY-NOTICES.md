@@ -4,7 +4,7 @@ Code and pictures in the FastTalk interface that come from other projects. Model
 
 ## T3 Code
 
-The marks beside a chat (`app/src/jarvis/Rail.tsx`), and the layout and measures of the message field and the model picker, are adapted from [T3 Code](https://github.com/pingdotgg/t3code).
+The marks beside a chat (`app/src/jarvis/Rail.tsx`), the thread details card (`app/src/jarvis/Details.tsx`), and the layout and measures of the message field and the model picker, are adapted from [T3 Code](https://github.com/pingdotgg/t3code).
 
     MIT License
 

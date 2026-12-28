@@ -69,6 +69,13 @@ export function modelLabel(options: Option[]) {
     effort: effort && !isDefault(effort.name) ? effort.name : undefined,
   };
 }
+// 371k and 1m, for counts of tokens.
+export const tokens = (n: number) =>
+  n < 1000
+    ? String(n)
+    : n < 999_500
+      ? Math.round(n / 1000) + "k"
+      : +(n / 1e6).toFixed(1) + "m";
 export type Controls = AgentFeatures & {
   options: Option[];
   commands: { name: string; description: string }[];

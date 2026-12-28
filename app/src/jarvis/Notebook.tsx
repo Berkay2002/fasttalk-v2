@@ -181,16 +181,11 @@ export function Notebook({
     let current = true;
     setAvailability("");
     if (workspace)
-      void invoke("desktop_agent_discover", { agent: workspace.agent })
-        .then(() => {
-          if (current)
-            setAvailability(
-              "Ready. It signs in and checks its own tools when you use it.",
-            );
-        })
-        .catch((e) => {
+      void invoke("desktop_agent_discover", { agent: workspace.agent }).catch(
+        (e) => {
           if (current) setAvailability(errorMessage(e));
-        });
+        },
+      );
     return () => {
       current = false;
     };
@@ -355,7 +350,7 @@ export function Notebook({
             <Group title="Starting up">
               <Row
                 label="Start hidden at sign-in"
-                hint="The microphone and screen sharing stay off until you turn them on."
+                tip="The microphone and screen sharing stay off until you turn them on."
               >
                 <input
                   type="checkbox"
@@ -400,7 +395,7 @@ export function Notebook({
             <Group title="Microphone">
               <Row
                 label="When it listens"
-                hint={
+                tip={
                   live
                     ? "Stop the microphone to change this."
                     : book.mode === "wake"
@@ -426,7 +421,7 @@ export function Notebook({
               {sorted.length > 0 && (
                 <Row
                   label="Time until it starts speaking"
-                  hint={"Last " + sorted.length + " replies"}
+                  tip={"Last " + sorted.length + " replies"}
                 >
                   <output>
                     {percentile(0.5)} typical · {percentile(0.95)} slowest
@@ -440,13 +435,8 @@ export function Notebook({
             <Group title="Conversation agent">
               <Row
                 label={"Who answers in " + book.project}
-                hint={
-                  locked
-                    ? "Stop the conversation to change these."
-                    : workspace
-                      ? availability
-                      : "FastTalk’s own model, on this computer."
-                }
+                tip={locked && "Stop the conversation to change these."}
+                hint={!locked && workspace && availability}
               >
                 <select
                   aria-label="Conversation agent"
@@ -464,10 +454,7 @@ export function Notebook({
               </Row>
               {workspace && (
                 <>
-                  <Row
-                    label="Folder it works in"
-                    hint={workspace.cwd || "Choose one to start."}
-                  >
+                  <Row label="Folder it works in" hint={workspace.cwd}>
                     <button
                       type="button"
                       disabled={locked}
@@ -491,7 +478,7 @@ export function Notebook({
                   </Row>
                   <Row
                     label="Questions about your screen"
-                    hint={
+                    tip={
                       plan.screenAgent
                         ? "While you share, each question includes the current view and recent screen text. Pause to leave them out."
                         : plan.conversation +
@@ -523,7 +510,7 @@ export function Notebook({
                   </Row>
                   <Row
                     label="Opening, searching and filling"
-                    hint={
+                    tip={
                       plan.executor?.actions === "agent"
                         ? "Handled by your task agent, " + plan.taskName + "."
                         : workspace.actions === "agent"
@@ -553,7 +540,7 @@ export function Notebook({
                   </Row>
                   <Row
                     label="Extra knowledge"
-                    hint={
+                    tip={
                       workspace.knowledge === "notes"
                         ? "Matching notes from this project go along with each question. Saved chats and activity stay out."
                         : workspace.knowledge === "hindsight"
@@ -600,7 +587,7 @@ export function Notebook({
             <Group title="Speaking up">
               <Row
                 label="Suggest help with errors and stalls"
-                hint="Waits for an error, a repeated problem or a missing field. Quiet while you talk or type."
+                tip="Waits for an error, a repeated problem or a missing field. Quiet while you talk or type."
               >
                 <input
                   type="checkbox"
@@ -617,7 +604,7 @@ export function Notebook({
             <Group title="Project">
               <Row
                 label="What it remembers is kept per project"
-                hint={locked && "Stop the conversation to change project."}
+                tip={locked && "Stop the conversation to change project."}
               >
                 <select
                   aria-label="Project"
@@ -673,7 +660,7 @@ export function Notebook({
               </Row>
               <Row
                 label="Save window titles, app changes and task labels"
-                hint="Encrypted for your account on this computer. Images and recordings are never saved."
+                tip="Encrypted for your account on this computer. Images and recordings are never saved."
               >
                 <input
                   type="checkbox"
@@ -776,7 +763,7 @@ export function Notebook({
                     ? "This erases every project, note and preference"
                     : "Erase everything FastTalk has saved"
                 }
-                hint={
+                tip={
                   (locked || live) &&
                   "Stop the conversation and microphone first."
                 }
@@ -828,7 +815,8 @@ export function Notebook({
                   <Row
                     key={f.id}
                     label={featureNames[f.id] ?? f.id}
-                    hint={f.detail}
+                    tip={f.available && f.detail}
+                    hint={!f.available && f.detail}
                   >
                     <output className={f.available ? "" : "off"}>
                       {f.available ? "Available" : "Not available"}

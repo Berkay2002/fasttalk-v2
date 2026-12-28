@@ -1,6 +1,6 @@
 // Real FastTalk window capture and ACP adapters. No target values are put in
 // the prompt, project, agent profile or native session before the first turn.
-import { control, refresh, sessions } from "./controls.mjs";
+import { control, refresh, sessions, source } from "./controls.mjs";
 import { gradeValues } from "./agent-grading.mjs";
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
@@ -38,7 +38,7 @@ export async function screenSession({
   const results = [];
   async function share(title, action) {
     await refresh(page);
-    const picker = page.getByLabel("Resume source");
+    const picker = await source(page, "Resume");
     await picker.selectOption(
       await picker
         .locator("option")
@@ -129,7 +129,7 @@ export async function screenSession({
     );
     await share("Harbor print request", "Share window");
     await control(page, "Pause watching");
-    await page.getByLabel("Resume source").waitFor();
+    await source(page, "Resume");
     sheet = spawn(
       "powershell.exe",
       [
@@ -210,7 +210,7 @@ export async function screenSession({
         .allTextContents(),
     );
     await control(page, "Pause watching");
-    await page.getByLabel("Resume source").waitFor();
+    await source(page, "Resume");
     await sessions(page);
     await page
       .locator(".thread-panel .session-choice")
