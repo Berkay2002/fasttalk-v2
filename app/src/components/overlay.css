@@ -140,10 +140,12 @@ kbd {
 .picker .agents {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 48px;
+  width: 168px;
   overflow: hidden auto;
   border-right: 1px solid var(--line);
+}
+.picker .agents .none {
+  display: none;
 }
 .picker .models {
   width: 244px;
@@ -171,7 +173,7 @@ kbd {
   z-index: 1;
   top: 0;
   background: var(--popover);
-  box-shadow: 0 -6px var(--popover);
+  box-shadow: 0 -5px var(--popover);
 }
 .picker .effort > small:first-child em {
   overflow: hidden;
@@ -195,47 +197,9 @@ kbd {
   background: none;
   font-size: inherit;
 }
-.menu .models .logo {
+.menu .picker .logo {
   width: 14px;
   height: 14px;
-}
-.menu .agents button {
-  position: relative;
-  flex: none;
-  width: 36px;
-  min-height: 36px;
-  padding: 0;
-  justify-content: center;
-  overflow: visible;
-  color: var(--dim);
-}
-.menu .agents button[aria-checked="true"] {
-  color: var(--text);
-}
-.menu .agents button[aria-checked="true"]::after {
-  content: "";
-  position: absolute;
-  right: -5px;
-  width: 3px;
-  height: 20px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.agents button span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
-.agents button span + svg {
-  display: none;
-}
-.agents .logo {
-  width: 20px;
-  height: 20px;
-}
-.agents [role="menuitem"] {
-  margin-top: auto;
 }
 .foot-bar {
   display: flex;

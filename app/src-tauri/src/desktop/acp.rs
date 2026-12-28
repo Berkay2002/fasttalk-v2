@@ -187,12 +187,22 @@ pub fn desktop_agent_open(
 ) -> Result<()> {
     let mut cmd = command(&agent, &cwd)?;
     let mut guard = desktop.session.lock().map_err(message)?;
-    let session = guard
-        .as_mut()
-        .filter(|s| s.key == key)
-        .ok_or("Start a conversation first.")?;
+    let mut asked = desktop.asked.lock().map_err(message)?;
+    let agents = if key.is_empty() {
+        // Before a conversation, only to say which models it has. A reload can leave one behind.
+        if asked.len() >= 3 {
+            asked.remove(0);
+        }
+        &mut *asked
+    } else {
+        &mut guard
+            .as_mut()
+            .filter(|s| s.key == key)
+            .ok_or("Start a conversation first.")?
+            .agents
+    };
     // Four live conversation slots plus one independent task adapter.
-    if session.agents.len() >= 5 || session.agents.iter().any(|a| a.id == id) {
+    if agents.len() >= 5 || agents.iter().any(|a| a.id == id) {
         return Err("Agent already connected.".into());
     }
     // Unix pipes register with the async runtime, which this thread is not part of.
@@ -202,7 +212,7 @@ pub fn desktop_agent_open(
     let tree = process_tree(&child)?;
     let input = child.stdin.take().ok_or("No agent input")?;
     let mut stdout = child.stdout.take().ok_or("No agent output")?;
-    session.agents.push(Adapter {
+    agents.push(Adapter {
         id,
         input: Arc::new(Mutex::new(input)),
         _tree: tree,
@@ -226,14 +236,17 @@ pub async fn desktop_agent_write(
     id: String,
     data: String,
 ) -> Result<()> {
-    let input = desktop
-        .session
-        .lock()
-        .map_err(message)?
-        .as_ref()
-        .and_then(|s| s.agents.iter().find(|a| a.id == id))
-        .map(|a| a.input.clone())
-        .ok_or("Agent disconnected")?;
+    let input = {
+        let session = desktop.session.lock().map_err(message)?;
+        let asked = desktop.asked.lock().map_err(message)?;
+        session
+            .iter()
+            .flat_map(|s| &s.agents)
+            .chain(asked.iter())
+            .find(|a| a.id == id)
+            .map(|a| a.input.clone())
+            .ok_or("Agent disconnected")?
+    };
     input
         .lock()
         .await
@@ -247,6 +260,11 @@ pub fn desktop_agent_close(desktop: State<Desktop>, id: String) -> Result<()> {
     if let Some(session) = desktop.session.lock().map_err(message)?.as_mut() {
         session.agents.retain(|a| a.id != id);
     }
+    desktop
+        .asked
+        .lock()
+        .map_err(message)?
+        .retain(|a| a.id != id);
     Ok(())
 }
 

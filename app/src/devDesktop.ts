@@ -490,6 +490,8 @@ export async function desktopCommand(
       return "Done.";
     case "desktop_startup":
       return args.enable ?? false;
+    case "desktop_folder":
+      return "/home/maja/FastTalk/" + args.project;
     case "desktop_files":
       return "AGENTS.md README.md app/package.json app/index.html app/src/App.tsx app/src/main.tsx app/src/theme.css app/src/jarvis/Composer.tsx app/src/jarvis/Desktop.tsx app/src/jarvis/lookup.ts app/src/assets/logo.svg app/tests/capabilities.test.ts docs/agents.md docs/design.md docs/desktop.png"
         .split(" ")
@@ -538,6 +540,8 @@ export async function desktopCommand(
       return null;
     case "desktop_agent_open": {
       asHermes = args.agent === "hermes";
+      if (asHermes && !location.search.includes("hermes"))
+        throw "Hermes is not installed on this computer.";
       const output = args.output as { onmessage: (bytes: ArrayBuffer) => void };
       agents.set(String(args.id), (message) =>
         output.onmessage(

@@ -335,6 +335,39 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         },
       });
   }
+  // Before the first message, a short session tells which models an agent has.
+  const learning = useRef("");
+  const [unknown, setUnknown] = useState<Partial<Record<AgentId, string>>>({});
+  async function learn() {
+    const id = workspace?.agent;
+    if (!id || !workspace.cwd || active || learning.current === id) return;
+    if (getPrefs().models[id]) return;
+    learning.current = id;
+    setUnknown((old) => ({ ...old, [id]: undefined }));
+    const nothing = () => {};
+    let options: Option[] = [];
+    const client = openAgent(
+      "",
+      workspace,
+      nothing,
+      nothing,
+      (v) => (options = tuned(v.options)),
+      nothing,
+    );
+    let problem = ""; // It answered, and leaves nothing to choose.
+    try {
+      await client.inspect();
+    } catch (e) {
+      problem = errorMessage(e);
+    }
+    client.close();
+    if (learning.current === id) learning.current = "";
+    if (!options.length) setUnknown((old) => ({ ...old, [id]: problem }));
+    else if (!getPrefs().models[id])
+      setPrefs({
+        models: { ...getPrefs().models, [id]: { options, picked: {} } },
+      });
+  }
   function switchSession(next: Slot, transfer: boolean) {
     const live = thread.current;
     if (!live || busy || thinking || approval || background) return;
@@ -1941,7 +1974,37 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
     resume.current = null;
     setIssue("");
     setBook((b) => ({ ...b, workspaces }));
-    if (id && !workspaces.at(-1)?.cwd) void chooseFolder(id);
+  }
+  // Without a folder of its own a project gets one, so you can write at once.
+  useEffect(() => {
+    if (!loaded || !needsFolder) return;
+    const { project, agent } = workspace;
+    invoke<string>("desktop_folder", { project })
+      .then((cwd) =>
+        setBook((b) =>
+          b.project === project
+            ? { ...b, workspaces: chooseWorkspace(b, agent, { cwd }) }
+            : b,
+        ),
+      )
+      .catch((e) => setIssue(errorMessage(e)));
+  }, [loaded, needsFolder, workspace?.project, workspace?.agent]);
+  useEffect(() => {
+    if (loaded) void learn();
+  }, [loaded, active, workspace?.agent, workspace?.cwd]);
+  // Talk to another agent in the same chat.
+  async function addAgent(id: AgentId) {
+    const live = thread.current;
+    if (!live) return;
+    try {
+      const next = chooseWorkspace(book, id).at(-1)!;
+      const cwd =
+        next.cwd ||
+        (await invoke<string>("desktop_folder", { project: book.project }));
+      if (thread.current === live) pickSession(live.add({ ...next, cwd }));
+    } catch (e) {
+      toast(errorMessage(e));
+    }
   }
   async function submit(other = false, again?: string) {
     const files = again ? [] : attached;
@@ -2242,47 +2305,34 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
         ? options.find((o) => o.category === "mode" && o.choices)
         : undefined;
     return {
-      agents: [
-        ...(slots
-          ? slots.map((next): Item => {
-              const name = next.workspace ? next.name : local;
-              return {
-                label: name,
-                tip: [
-                  name,
-                  next.disconnected ? "Disconnected" : next.savedTitle,
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-                icon: <Logo of={next.workspace?.agent} />,
-                on: next === slot,
-                off: next !== slot && (next.disconnected || wait),
-                run: () => next !== slot && pickSession(next),
-              };
-            })
-          : (["", ...Object.keys(agents)] as (AgentId | "")[]).map(
-              (id): Item => ({
-                label: id ? agents[id].name : local,
-                tip: id ? agents[id].name : local,
-                icon: <Logo of={id} />,
-                on: id === (workspace?.agent ?? ""),
-                off: (!loaded && "Memory is still loading") || wait,
-                stay: true,
-                run: () => id !== (workspace?.agent ?? "") && chooseAgent(id),
-              }),
-            )),
-        ...(slots
-          ? [
-              {
-                label: "Add an agent…",
-                tip: "Add an agent",
-                icon: <Plus />,
-                off: wait,
-                run: () => setSwitching("add"),
-              },
-            ]
-          : []),
-      ],
+      // Everyone you can talk to, in one order, with your extra sessions among them.
+      agents: (["", ...Object.keys(agents)] as (AgentId | "")[]).flatMap(
+        (id): Item[] => {
+          const here = slots?.filter((s) => (s.workspace?.agent ?? "") === id);
+          const icon = <Logo of={id} />;
+          if (here?.length)
+            return here.map((next) => ({
+              label: next.workspace ? next.name : local,
+              tip: next.disconnected ? "Disconnected" : next.savedTitle,
+              icon,
+              on: next === slot,
+              off: next !== slot && (next.disconnected || wait),
+              run: () => next !== slot && pickSession(next),
+            }));
+          const now = !slots && id === (workspace?.agent ?? "");
+          return [
+            {
+              label: id ? agents[id].name : local,
+              icon,
+              on: now,
+              off: (!loaded && "Memory is still loading") || wait,
+              stay: !slots,
+              run: () =>
+                slots ? id && void addAgent(id) : !now && chooseAgent(id),
+            },
+          ];
+        },
+      ),
       models: workspace
         ? [
             ...(model
@@ -2292,11 +2342,12 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                   {
                     label:
                       note ||
-                      (active
-                        ? options.length
+                      (unknown[workspace.agent]
+                        ? "No models found"
+                        : options.length || unknown[workspace.agent] === ""
                           ? "Chooses its own model"
-                          : "Loading models…"
-                        : "Shown after your first message"),
+                          : "Loading models…"),
+                    hint: unknown[workspace.agent],
                     off: true,
                   },
                 ]),
@@ -2368,6 +2419,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
   function pickAgent(at: Element) {
     picking.current = { at };
     openMenu(at, agentItems(), true);
+    void learn();
     if (active && external && !agentOptions && !locked)
       inspect().catch((e) => {
         setIssue(plan.conversation + " · " + errorMessage(e));
@@ -4025,7 +4077,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
               >
                 <Square fill="currentColor" />
               </button>
-            ) : !needsFolder ? (
+            ) : (
               <button
                 className="primary send"
                 aria-label="Send"
@@ -4040,6 +4092,7 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 disabled={
                   busy ||
                   !!queued ||
+                  needsFolder ||
                   (!question.trim() && !attached.length) ||
                   (!active && !target && !loaded)
                 }
@@ -4051,14 +4104,6 @@ export default function Desktop({ workflows }: { workflows: () => void }) {
                 ) : (
                   <CornerUpRight />
                 )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void chooseFolder(workspace.agent)}
-              >
-                Choose a folder
               </button>
             )}
           </Composer>

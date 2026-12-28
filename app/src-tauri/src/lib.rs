@@ -671,6 +671,7 @@ pub fn run() {
             desktop::acp::desktop_agent_write,
             desktop::acp::desktop_agent_close,
             desktop::lookup::desktop_files,
+            desktop::lookup::desktop_folder,
             desktop::lookup::desktop_pull_requests,
             desktop::lookup::desktop_skills,
             desktop::addons::desktop_probe,

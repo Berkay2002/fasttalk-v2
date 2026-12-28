@@ -59,6 +59,7 @@ struct Session {
 pub struct Desktop {
     cache: PathBuf,
     session: Mutex<Option<Session>>,
+    asked: Mutex<Vec<acp::Adapter>>, // Agents that only list their models, outside a conversation.
     shortcut: bool,
     notebook: Mutex<()>,
 }
@@ -79,6 +80,9 @@ impl Desktop {
             && let Some(live) = session.take()
         {
             live.close();
+        }
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.clear();
         }
     }
 }
@@ -101,6 +105,7 @@ pub fn setup(app: &tauri::App, cache: PathBuf) -> tauri::Result<()> {
     app.manage(Desktop {
         cache,
         session: Mutex::new(None),
+        asked: Mutex::default(),
         shortcut,
         notebook: Mutex::new(()),
     });

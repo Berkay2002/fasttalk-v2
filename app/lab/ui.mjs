@@ -204,8 +204,38 @@ scene("agent", { query: "&agent=claude" }, async ({ page, button, shot }) => {
   await button("Close sessions").click();
   await page.locator(".meter").waitFor();
   await button("Agent controls").click();
-  await page.getByRole("menuitem", { name: "Add an agent…" }).click();
+  // Another agent joins the chat straight from the menu.
+  await page.getByRole("menuitemradio", { name: "Codex" }).click();
+  await button("Switch session").click();
+  await page.getByText("Switched to Codex").waitFor();
+  await sessions(page);
+  await button("New agent session").click();
   await shot("-new");
+});
+// Someone new, in a project without a folder: every provider by name, its models
+// at once, and a message that can be sent.
+scene("fresh", {}, async ({ page, button, shot }) => {
+  await button("New chat in General").click();
+  await button("Agent controls").click();
+  const item = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  for (const name of ["Codex", "Hermes", "Claude Code"])
+    assert.ok(await item(name).isVisible());
+  await shot("-providers");
+  await item("Hermes").click();
+  await page.getByText("Hermes is not installed").waitFor();
+  await shot("-missing");
+  await item("Claude Code").click();
+  await item("Fable 5.2").click();
+  const cut = await page
+    .locator(".picker .agents span")
+    .evaluateAll((all) => all.some((el) => el.scrollWidth > el.clientWidth));
+  assert.ok(!cut, "a provider's name is cut off");
+  await shot("-models");
+  await page.keyboard.press("Escape");
+  await page.locator(".agent-open", { hasText: "Fable 5.2" }).waitFor();
+  await page.locator(".details", { hasText: "General" }).waitFor();
+  await ask(page, "What is left?");
+  await page.getByText("Two steps are left").waitFor();
 });
 // What the pictures cannot show: a question asked before there is a view.
 scene("rail", { query: "&agent=claude" }, async ({ page, shot }) => {

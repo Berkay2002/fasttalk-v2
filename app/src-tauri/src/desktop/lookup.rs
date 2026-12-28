@@ -22,6 +22,47 @@ fn checked(cwd: &Path) -> Result<()> {
     }
 }
 
+/// The folder of a project that was given none, so an agent always has somewhere to work.
+#[tauri::command]
+pub fn desktop_folder(project: String) -> Result<PathBuf> {
+    let home = env::home_dir().ok_or("Cannot find your home folder.")?;
+    let folder = home.join("FastTalk").join(folder_name(&project));
+    fs::create_dir_all(&folder).map_err(message)?;
+    Ok(folder)
+}
+
+/// One folder name that every system accepts, never a path.
+fn folder_name(project: &str) -> String {
+    let name: String = project
+        .chars()
+        .take(60)
+        .map(|c| {
+            if c.is_alphanumeric() || " -_.".contains(c) {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let name = name.trim_matches([' ', '.']);
+    // Windows keeps these names for devices, also with an ending.
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_lowercase();
+    let device = ["con", "prn", "aux", "nul"].contains(&stem.as_str())
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.ends_with(|c: char| c.is_ascii_digit()));
+    match name {
+        "" => "General".into(),
+        _ if device => format!("_{name}"),
+        _ => name.into(),
+    }
+}
+
 async fn run(program: &str, args: &[&str], cwd: &Path, seconds: u64) -> Result<Vec<u8>> {
     let path = programs::executable(program).ok_or(format!("{program} is not installed."))?;
     let mut command = tokio::process::Command::new(path);
@@ -288,6 +329,24 @@ mod tests {
         assert_eq!(skill("---\nname: x\nuser-invocable: false\n---"), None);
         assert_eq!(skill("---\nname: rm -rf\n---"), None);
         assert_eq!(skill("# No header"), None);
+    }
+
+    #[test]
+    fn a_project_name_never_becomes_a_path() {
+        for (project, folder) in [
+            ("General", "General"),
+            ("Årsmöte 2.4", "Årsmöte 2.4"),
+            ("../../etc", "-..-etc"),
+            ("C:\\Windows", "C--Windows"),
+            ("..", "General"),
+            ("  ", "General"),
+            ("nul", "_nul"),
+            ("COM1.txt", "_COM1.txt"),
+            ("Console", "Console"),
+            ("done.", "done"),
+        ] {
+            assert_eq!(folder_name(project), folder);
+        }
     }
 
     #[test]
