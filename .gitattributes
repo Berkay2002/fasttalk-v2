@@ -1,0 +1,2 @@
+# The signature covers the exact bytes, and it was made over a CRLF checkout.
+config/models.manifest.json text eol=crlf
